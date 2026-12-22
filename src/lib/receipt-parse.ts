@@ -43,7 +43,8 @@ function compact(line: string) {
 function extractNumbers(line: string) {
   const numbers: number[] = [];
   const pattern = /\d{1,3}(?:[,.]\d{3})+|\d+/g;
-  for (const match of compact(line).matchAll(pattern)) {
+  // tsconfig の target が es5 なので、イテレータは Array.from で配列にしてから回す。
+  for (const match of Array.from(compact(line).matchAll(pattern))) {
     const value = Number(match[0].replace(/[,.]/g, ""));
     if (Number.isFinite(value)) numbers.push(value);
   }
@@ -78,7 +79,7 @@ export function findTotalAmount(lines: string[]): number | undefined {
   // 合計の行が読めなかったときは、「¥」付きの金額のうち一番大きいものを使う（預かり・お釣りの行は除く）。
   const yenAmounts = lines
     .filter((line) => !NOT_TOTAL_KEYWORDS.some((keyword) => compact(line).includes(keyword)))
-    .flatMap((line) => [...compact(line).matchAll(/[¥\\](\d{1,3}(?:[,.]\d{3})+|\d+)/g)].map((match) => Number(match[1].replace(/[,.]/g, ""))))
+    .flatMap((line) => Array.from(compact(line).matchAll(/[¥\\](\d{1,3}(?:[,.]\d{3})+|\d+)/g)).map((match) => Number(match[1].replace(/[,.]/g, ""))))
     .filter(isPlausibleAmount);
   return yenAmounts.length > 0 ? Math.max(...yenAmounts) : undefined;
 }
@@ -106,7 +107,7 @@ export function findPurchaseDate(lines: string[], today: string): string | undef
   const patterns: Array<{ pattern: RegExp; toYear: (match: RegExpMatchArray) => number }> = [
     { pattern: /(20\d{2})\s*[年/.\-]\s*(\d{1,2})\s*[月/.\-]\s*(\d{1,2})/, toYear: (match) => Number(match[1]) },
     { pattern: /令和\s*(\d{1,2}|元)\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})/, toYear: (match) => 2018 + (match[1] === "元" ? 1 : Number(match[1])) },
-    { pattern: /(?<!\d)(\d{2})\s*[/.]\s*(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d)/, toYear: (match) => 2000 + Number(match[1]) }
+    { pattern: /(?:^|\D)(\d{2})\s*[/.]\s*(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d)/, toYear: (match) => 2000 + Number(match[1]) }
   ];
 
   for (const { pattern, toYear } of patterns) {
@@ -121,17 +122,22 @@ export function findPurchaseDate(lines: string[], today: string): string | undef
   return undefined;
 }
 
+// 正規表現の u フラグ（\p{L}）は target es5 では使えないので、文字の範囲を直接書く。
+const LETTER = "A-Za-z\\u3040-\\u30ff\\u3400-\\u9fff\\uff66-\\uff9f";
+const EDGE_JUNK = new RegExp(`^[^${LETTER}0-9]+|[^${LETTER}0-9)）]+$`, "g");
+const LETTER_CHAR = new RegExp(`[${LETTER}]`, "g");
+
 const NOT_STORE_KEYWORDS = ["領収", "レシート", "明細", "TEL", "Tel", "tel", "電話", "℡", "〒", "登録番号", "ありがとう", "いらっしゃいませ", "毎度", "http", "www", "レジ", "担当", "No.", "NO."];
 
 export function findStoreName(lines: string[]): string | undefined {
   // お店の名前はたいてい上の方にあるので、最初の数行だけを見る。
   for (const rawLine of lines.slice(0, 6)) {
-    const line = collapseJapaneseSpaces(rawLine).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})）]+$/gu, "");
+    const line = collapseJapaneseSpaces(rawLine).replace(EDGE_JUNK, "");
     if (line.length < 2 || line.length > 30) continue;
     if (NOT_STORE_KEYWORDS.some((keyword) => line.includes(keyword))) continue;
     if (TOTAL_KEYWORDS.some((keyword) => compact(line).includes(keyword)) || /[¥\\]\s*\d/.test(line)) continue;
     if (/\d{2,4}[年/.\-]\d{1,2}/.test(line)) continue;
-    const letters = line.match(/[\p{L}]/gu)?.length ?? 0;
+    const letters = line.match(LETTER_CHAR)?.length ?? 0;
     if (letters < 2 || letters < line.length * 0.5) continue;
     return line;
   }

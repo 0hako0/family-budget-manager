@@ -168,7 +168,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
           }
         } catch (uploadError) {
           // 一部だけ上がった画像は、どの支出にも付かないので消しておく。
-          await removeReceiptImages([...uploaded.values()]).catch(() => undefined);
+          await removeReceiptImages(Array.from(uploaded.values())).catch(() => undefined);
           throw uploadError instanceof Error ? uploadError : new Error("レシート画像のアップロードに失敗しました。");
         }
         const paths = current.map((photo) => (photo.isExisting ? photo.path : uploaded.get(photo.id) ?? "")).filter(Boolean);
