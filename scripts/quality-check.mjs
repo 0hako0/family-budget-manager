@@ -107,7 +107,14 @@ check("ホームに今月の支出合計カード", home.includes("今月の支�
 check("今月の支出合計は共通ロジックで計算", budget.includes("function getMonthlyExpenseSummary") && budget.includes("sharedCreditCardTotal") && budget.includes("previousDiffRate"));
 check("今月の支出合計にローン返済を含む", budget.includes("const total = variableExpenseTotal + fixedCostTotal + loanTotal;") && home.includes("ローン {yen(monthlyExpense.loanTotal)}"));
 check("ホームの支出カードにカテゴリ・店舗TOPを表示", home.includes("変動費TOP3") && home.includes("TOP店舗") && home.includes('href="/spending"'));
-check("支出詳細画面", spendingPage.includes("カテゴリ別内訳") && spendingPage.includes("店舗別内訳") && spendingPage.includes("今月の支出一覧") && spendingPage.includes("支払い方法別"));
+check("支出詳細画面", spendingPage.includes("カテゴリ別内訳") && spendingPage.includes("店舗別内訳") && spendingPage.includes("の支出一覧") && spendingPage.includes("支払い方法別"));
+check("支出詳細は月を切り替えて過去の支出も編集できる", spendingPage.includes("shiftMonthKey(monthKey, -1)") && spendingPage.includes("<ExpenseList"));
+check("支出詳細のカテゴリ・店舗はタップで支出一覧に絞り込む", spendingPage.includes('tab: "expenses", q: item.name') && spendingPage.includes('tab: "expenses", q: item.location'));
+check("支出カレンダーから支出を編集・削除できる", read("src/components/ReportsTabs.tsx").includes("<ExpenseList data={data} expenses={selectedExpenses} />"));
+check("共通財布の入金履歴を編集・削除できる", actions.includes("function updateSharedWalletTransaction") && actions.includes("function deleteSharedWalletTransaction") && read("src/app/(mobile)/payments/page.tsx").includes("<SharedWalletHistory"));
+check("ホームの支払内訳・サブスク候補は支払予定ページへ", home.includes('href="/schedule" label="支払内訳を見る"') && home.includes('href="/schedule#subscription-candidates"'));
+check("入力画面から収入登録へ移れる", expenseEntry.includes('href="/incomes?new=1"'));
+check("ログアウトは確認してから", read("src/components/LogoutButton.tsx").includes("window.confirm"));
 check("支出詳細はタブと検索で全件確認", spendingPage.includes("spending-search") && spendingPage.includes("filteredExpenses.map") && spendingPage.includes("filteredLocations.map"));
 check(
   "支出の削除は家計グループIDを送り、削除件数を確認する",

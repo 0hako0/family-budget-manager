@@ -46,7 +46,7 @@ async function requireUser() {
 }
 
 function revalidateCore() {
-  ["/", "/expenses", "/spending", "/fixed-costs", "/incomes", "/savings", "/loans", "/reports", "/settings"].forEach((path) => revalidatePath(path));
+  ["/", "/expenses", "/spending", "/fixed-costs", "/incomes", "/savings", "/loans", "/reports", "/settings", "/payments", "/schedule", "/goals"].forEach((path) => revalidatePath(path));
 }
 
 export async function signIn(formData: FormData) {
@@ -244,8 +244,12 @@ export async function saveSavingGoal(formData: FormData) {
   const householdGroupId = value(formData, "householdGroupId");
   const name = value(formData, "name");
   const targetAmount = numberValue(formData, "targetAmount");
+  // 貯金目標ページから現在額だけを更新したときは、設定画面ではなく目標ページに戻す。
+  const fromGoalsPage = value(formData, "returnTo") === "/goals";
 
-  if (!householdGroupId || !name || !targetAmount) redirect("/settings?settingsError=貯金目標名と目標金額を入力してください");
+  if (!householdGroupId || !name || !targetAmount) {
+    redirect(fromGoalsPage ? "/goals?error=貯金目標名と目標金額を確認してください" : "/settings?settingsError=貯金目標名と目標金額を入力してください&open=goals");
+  }
 
   const payload = {
     household_group_id: householdGroupId,
@@ -261,9 +265,12 @@ export async function saveSavingGoal(formData: FormData) {
     ? await supabase.from("saving_goals").update(payload).eq("id", id).eq("household_group_id", householdGroupId)
     : await supabase.from("saving_goals").insert(payload);
 
-  if (error) redirect(`/settings?settingsError=${encodeURIComponent(toJapaneseError(error.message))}`);
+  if (error) {
+    const message = encodeURIComponent(toJapaneseError(error.message));
+    redirect(fromGoalsPage ? `/goals?error=${message}` : `/settings?settingsError=${message}&open=goals`);
+  }
   revalidateCore();
-  redirect("/settings?saved=household");
+  redirect(fromGoalsPage ? "/goals?saved=1" : "/settings?saved=goal&open=goals");
 }
 
 export async function createSharedWalletTransaction(formData: FormData) {
@@ -281,6 +288,45 @@ export async function createSharedWalletTransaction(formData: FormData) {
   });
   if (error) redirect(`/?error=${encodeURIComponent(toJapaneseError(error.message))}`);
   revalidateCore();
+}
+
+/** 共通財布の入出金を更新する。入金履歴の画面でエラーを表示できるよう、失敗時は redirect せずに { error } を返す。 */
+export async function updateSharedWalletTransaction(formData: FormData): Promise<{ error?: string }> {
+  const { supabase } = await requireUser();
+  const id = value(formData, "id");
+  const householdGroupId = value(formData, "householdGroupId");
+  const amount = numberValue(formData, "amount");
+  if (!id || !householdGroupId) return { error: "更新する入金を確認できませんでした。画面を更新してください。" };
+  if (!amount || amount <= 0) return { error: "金額を入力してください" };
+
+  const { data: updated, error } = await supabase
+    .from("shared_wallet_transactions")
+    .update({
+      amount,
+      occurred_on: value(formData, "occurredOn") || getTodayJSTDateString(),
+      memo: value(formData, "memo")
+    })
+    .eq("id", id)
+    .eq("household_group_id", householdGroupId)
+    .select("id");
+  if (error) return { error: toJapaneseError(error.message) };
+  if (!updated || updated.length === 0) return { error: "入金を更新できませんでした。すでに削除されているか、権限がありません。画面を更新してください。" };
+  revalidateCore();
+  return {};
+}
+
+/** 共通財布の入出金を削除する。RLSで0件になってもエラーにならないため、削除された行を受け取って確認する。 */
+export async function deleteSharedWalletTransaction(formData: FormData): Promise<{ error?: string }> {
+  const { supabase } = await requireUser();
+  const id = value(formData, "id");
+  const householdGroupId = value(formData, "householdGroupId");
+  if (!id || !householdGroupId) return { error: "削除する入金を確認できませんでした。画面を更新してください。" };
+
+  const { data: deleted, error } = await supabase.from("shared_wallet_transactions").delete().eq("id", id).eq("household_group_id", householdGroupId).select("id");
+  if (error) return { error: toJapaneseError(error.message) };
+  if (!deleted || deleted.length === 0) return { error: "入金を削除できませんでした。すでに削除されているか、権限がありません。画面を更新してください。" };
+  revalidateCore();
+  return {};
 }
 
 /** レシート保存期間から失効日時を計算する。「保存しない」「期限なし」は自動失効させない。 */

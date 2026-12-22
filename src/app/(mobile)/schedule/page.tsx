@@ -48,7 +48,7 @@ export default async function SchedulePage() {
         </div>
       </section>
 
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
+      <section id="subscription-candidates" className="rounded-[22px] bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-base font-black text-ink">サブスク候補</h2>
           <Link href="/fixed-costs" prefetch className="text-sm font-bold text-leaf">固定費へ</Link>

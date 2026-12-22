@@ -1,5 +1,6 @@
 import { createSharedWalletTransaction } from "@/app/actions";
 import { FormSubmitButton } from "@/components/FormSubmitButton";
+import { SharedWalletHistory } from "@/components/SharedWalletHistory";
 import {
   getCreditCardBillingSummaries,
   getMonthlySharedWalletUsage,
@@ -46,6 +47,13 @@ export default async function PaymentsPage() {
             <FormSubmitButton idleLabel="入金を登録" pendingLabel="登録中..." />
           </form>
         </details>
+        <div className="mt-4">
+          <h3 className="text-sm font-black text-ink">入金履歴</h3>
+          <p className="mt-1 text-[11px] font-bold text-ink/45">タップすると、その場で編集・削除できます。</p>
+          <div className="mt-2">
+            <SharedWalletHistory transactions={data.sharedWalletTransactions} householdGroupId={data.householdGroupId} />
+          </div>
+        </div>
       </section>
 
       <section className="rounded-[22px] bg-white p-4 shadow-sm">

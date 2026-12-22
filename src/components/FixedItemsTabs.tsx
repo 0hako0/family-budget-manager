@@ -10,9 +10,31 @@ import { FormSubmitButton } from "./FormSubmitButton";
 
 const inputClass = "mobile-input";
 const tabs = ["固定費", "収入", "貯金・投資", "ローン"] as const;
+// タブを切り替えたらURLも合わせ、再読み込みや戻る操作のあとも同じタブが開くようにする。
+const tabPaths: Record<(typeof tabs)[number], string> = {
+  固定費: "/fixed-costs",
+  収入: "/incomes",
+  "貯金・投資": "/savings",
+  ローン: "/loans"
+};
 
-export function FixedItemsTabs({ data, initialTab = "固定費", errorMessage }: { data: BudgetData; initialTab?: (typeof tabs)[number]; errorMessage?: string }) {
+export function FixedItemsTabs({
+  data,
+  initialTab = "固定費",
+  errorMessage,
+  openIncomeForm = false
+}: {
+  data: BudgetData;
+  initialTab?: (typeof tabs)[number];
+  errorMessage?: string;
+  openIncomeForm?: boolean;
+}) {
   const [tab, setTab] = useState(initialTab);
+
+  function selectTab(item: (typeof tabs)[number]) {
+    setTab(item);
+    window.history.replaceState(window.history.state, "", tabPaths[item]);
+  }
   const fixedCategories = data.categories.filter((category) => category.kind === "fixed_cost" && !category.archived);
   const incomeCategories = data.categories.filter((category) => category.kind === "income" && !category.archived);
   const savingCategories = data.categories.filter((category) => category.kind === "saving" && !category.archived);
@@ -20,19 +42,19 @@ export function FixedItemsTabs({ data, initialTab = "固定費", errorMessage }:
   return (
     <div className="grid gap-5">
       <section>
-        <h1 className="text-xl font-black text-ink">固定項目</h1>
+        <h1 className="text-xl font-black text-ink">固定費・収入</h1>
         <p className="mt-1 text-sm text-ink/60">収入、固定費、貯金・投資、ローンをまとめて管理します。</p>
       </section>
       <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-1 shadow-sm">
         {tabs.map((item) => (
-          <button key={item} type="button" onClick={() => setTab(item)} className={tab === item ? "min-h-11 rounded-xl bg-leaf text-[11px] font-black text-white" : "min-h-11 rounded-xl text-[11px] font-bold text-ink/60"}>
+          <button key={item} type="button" onClick={() => selectTab(item)} aria-pressed={tab === item} className={tab === item ? "min-h-11 rounded-xl bg-leaf text-[11px] font-black text-white" : "min-h-11 rounded-xl text-[11px] font-bold text-ink/60"}>
             {item}
           </button>
         ))}
       </div>
       {errorMessage ? <p className="rounded-2xl bg-red-50 p-3 text-sm font-bold text-warn">{errorMessage}</p> : null}
       {tab === "固定費" ? <FixedCostPanel data={data} categories={fixedCategories} /> : null}
-      {tab === "収入" ? <IncomePanel data={data} categories={incomeCategories} /> : null}
+      {tab === "収入" ? <IncomePanel data={data} categories={incomeCategories} openForm={openIncomeForm} /> : null}
       {tab === "貯金・投資" ? <SavingPanel data={data} categories={savingCategories} /> : null}
       {tab === "ローン" ? <LoanPanel data={data} /> : null}
     </div>
@@ -112,13 +134,13 @@ function FixedCostForm({ data, categories, cost }: { data: BudgetData; categorie
   );
 }
 
-function IncomePanel({ data, categories }: { data: BudgetData; categories: Array<{ id: string; name: string }> }) {
+function IncomePanel({ data, categories, openForm = false }: { data: BudgetData; categories: Array<{ id: string; name: string }>; openForm?: boolean }) {
   const plannedIncomes = getPlannedIncomes(data);
   const total = plannedIncomes.reduce((sum, income) => sum + income.amount, 0);
   return (
     <section className="grid gap-4">
       <PanelSummary items={[{ label: "今月の収入予定", value: yen(total), tone: "accent" }]} />
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-[22px] bg-white p-4 shadow-sm" open={openForm || undefined}>
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">収入を登録</summary>
         <div className="mt-3"><IncomeForm data={data} categories={categories} /></div>
       </details>

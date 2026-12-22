@@ -17,6 +17,7 @@ const burdenLabels: Record<BurdenRule, string> = {
 
 const successMessages: Record<string, string> = {
   household: "設定を保存しました",
+  goal: "貯金目標を保存しました",
   member: "メンバー設定を保存しました"
 };
 
@@ -32,7 +33,7 @@ const widgetLabels = [
 export default async function SettingsPage({
   searchParams
 }: {
-  searchParams?: { categoryError?: string; settingsError?: string; memberError?: string; saved?: string };
+  searchParams?: { categoryError?: string; settingsError?: string; memberError?: string; saved?: string; open?: string };
 }) {
   const data = await getBudgetData();
   const savedMessage = searchParams?.saved ? successMessages[searchParams.saved] : undefined;
@@ -153,7 +154,7 @@ export default async function SettingsPage({
         </div>
       </details>
 
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details id="saving-goals" className="scroll-mt-20 rounded-[22px] bg-white p-4 shadow-sm" open={searchParams?.open === "goals" || undefined}>
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">貯金目標</summary>
         <form action={saveSavingGoal} className="mt-3 grid gap-3 rounded-2xl bg-cream/60 p-3">
           <input type="hidden" name="householdGroupId" value={data.householdGroupId ?? ""} />
