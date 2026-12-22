@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CategoryBudgetList } from "@/components/CategoryBudgetList";
+import { ExpenseList } from "@/components/ExpenseQuickEntry";
 import { IntroTutorial } from "@/components/IntroTutorial";
 import { LastUpdated } from "@/components/LastUpdated";
 import { MonthlySnapshotRunner } from "@/components/MonthlySnapshotRunner";
@@ -37,6 +38,7 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
   const monthlyExpense = getMonthlyExpenseSummary(data, referenceDate);
   const spendingInsight = getMonthlySpendingInsight(data, referenceDate);
   const cashOutflow = getMonthlyCashOutflow(data, referenceDate);
+  const recentExpenses = spendingInsight.expenses.slice(0, 5).map((item) => item.expense);
   const payerBreakdown = getMonthlyPayerBreakdown(data, referenceDate).filter((row) => row.amount > 0);
   const nextIncome = getNextIncome(data, referenceDate);
   const burdenShares = getMemberBurdenShares(data);
@@ -183,6 +185,18 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
         <Link href="/expenses" prefetch className="mt-4 flex min-h-14 w-full items-center justify-center rounded-2xl bg-leaf px-4 py-3 text-base font-black text-white shadow-sm transition active:scale-[0.98]">
           支出を入力
         </Link>
+      </section>
+
+      <section className="rounded-[22px] bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-base font-black text-ink">最近の支出</h2>
+          {recentExpenses.length > 0 ? (
+            <Link href="/spending?basis=accrual&tab=expenses" prefetch className="text-sm font-bold text-leaf">
+              すべて見る（{spendingInsight.expenses.length}件）
+            </Link>
+          ) : null}
+        </div>
+        <ExpenseList data={data} expenses={recentExpenses} emptyMessage="今月の支出はまだありません。" />
       </section>
 
       {widgets.categoryBudget ? (

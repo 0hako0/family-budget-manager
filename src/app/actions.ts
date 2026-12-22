@@ -46,7 +46,7 @@ async function requireUser() {
 }
 
 function revalidateCore() {
-  ["/", "/expenses", "/fixed-costs", "/incomes", "/savings", "/loans", "/reports", "/settings"].forEach((path) => revalidatePath(path));
+  ["/", "/expenses", "/spending", "/fixed-costs", "/incomes", "/savings", "/loans", "/reports", "/settings"].forEach((path) => revalidatePath(path));
 }
 
 export async function signIn(formData: FormData) {
@@ -555,13 +555,20 @@ export async function archiveCategory(formData: FormData) {
   revalidateCore();
 }
 
-export async function deleteExpense(formData: FormData) {
+/** 支出を削除する。呼び出し元の画面（ホーム・入力・支出一覧）でエラーを表示できるよう、
+ *  失敗時は redirect せずに { error } を返す。 */
+export async function deleteExpense(formData: FormData): Promise<{ error?: string }> {
   const { supabase } = await requireUser();
   const id = value(formData, "id");
   const householdGroupId = value(formData, "householdGroupId");
+  if (!id || !householdGroupId) return { error: "削除する支出を確認できませんでした。画面を更新してください。" };
+
   const { data: existing } = await supabase.from("expenses").select("receipt_image_url, receipt_extra_image_urls").eq("id", id).eq("household_group_id", householdGroupId).maybeSingle();
-  const { error } = await supabase.from("expenses").delete().eq("id", id).eq("household_group_id", householdGroupId);
-  if (error) redirect(`/expenses?error=${encodeURIComponent(toJapaneseError(error.message))}`);
+  // RLSや条件の不一致で0件になってもSupabaseはエラーを返さないため、削除された行を受け取って確認する。
+  const { data: deleted, error } = await supabase.from("expenses").delete().eq("id", id).eq("household_group_id", householdGroupId).select("id");
+  if (error) return { error: toJapaneseError(error.message) };
+  if (!deleted || deleted.length === 0) return { error: "支出を削除できませんでした。すでに削除されているか、権限がありません。画面を更新してください。" };
+
   const receiptPaths = [
     ...(existing?.receipt_image_url ? [String(existing.receipt_image_url)] : []),
     ...((existing?.receipt_extra_image_urls as string[] | null) ?? []).map(String)
@@ -570,6 +577,7 @@ export async function deleteExpense(formData: FormData) {
     await supabase.storage.from("receipts").remove(receiptPaths);
   }
   revalidateCore();
+  return {};
 }
 
 export async function deleteIncome(formData: FormData) {

@@ -2,18 +2,18 @@
 
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { createExpense, createExpenseCategoryFromInput, deleteExpense, getReceiptSignedUrl } from "@/app/actions";
 import { FormSubmitButton } from "@/components/FormSubmitButton";
-import { calculateSharedBurden, getCategoriesByKind, getCategory, getExpensePayerLabel, getExpensePaymentMethodType, getMonthScopedData, getPaymentMethodLabel } from "@/lib/budget";
+import { getCategoriesByKind, getCategory, getExpensePayerLabel, getExpensePaymentMethodType, getMonthScopedData, getPaymentMethodLabel } from "@/lib/budget";
 import { getTodayJSTDateString } from "@/lib/date";
 import { yen } from "@/lib/format";
 import { compressReceiptImage, uploadReceiptImage, type CompressedReceiptImage } from "@/lib/receipt-image";
 import type { BudgetData, Category, Expense, ExpenseTarget, PaymentMethodType } from "@/lib/types";
-import { ListSection, Table, Td } from "./ListSection";
+import { ListSection } from "./ListSection";
 import { MetricCard } from "./MetricCard";
-import { MobileCard, MobileCards } from "./MobileCards";
 
 const targetLabels: Record<ExpenseTarget, string> = {
   shared: "共有",
@@ -32,13 +32,77 @@ function DeleteExpenseButton() {
   );
 }
 
-function ExpenseDeleteForm({ id, householdGroupId }: { id: string; householdGroupId?: string }) {
+function ExpenseDeleteForm({ id, householdGroupId, onError }: { id: string; householdGroupId?: string; onError: (message: string) => void }) {
   return (
-    <form action={deleteExpense} onSubmit={(event) => { if (!window.confirm("この支出を削除しますか？")) event.preventDefault(); }}>
+    <form
+      action={async (formData) => {
+        const result = await deleteExpense(formData);
+        onError(result?.error ?? "");
+      }}
+      onSubmit={(event) => {
+        if (!window.confirm("この支出を削除しますか？")) event.preventDefault();
+      }}
+    >
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="householdGroupId" value={householdGroupId ?? ""} />
       <DeleteExpenseButton />
     </form>
+  );
+}
+
+/** 登録済みの支出を並べ、その場で編集・削除できる一覧。ホーム・入力・支出一覧で共通で使う。 */
+export function ExpenseList({ data, expenses, emptyMessage = "まだ支出がありません" }: { data: BudgetData; expenses: Expense[]; emptyMessage?: string }) {
+  const categories = useMemo(() => getCategoriesByKind(data, "expense"), [data]);
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
+
+  if (expenses.length === 0) {
+    return <p className="rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/55">{emptyMessage}</p>;
+  }
+
+  return (
+    <div className="grid gap-2">
+      {expenses.map((expense) => {
+        const category = getCategory(data, expense.categoryId);
+        const isEditing = editingExpenseId === expense.id;
+        return (
+          <div key={expense.id} className="rounded-2xl bg-cream/60 p-3">
+            <button
+              className="flex w-full items-start justify-between gap-3 text-left transition active:scale-[0.99]"
+              type="button"
+              onClick={() => setEditingExpenseId(isEditing ? null : expense.id)}
+              aria-expanded={isEditing}
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-black text-ink">
+                  {category?.icon ?? ""} {category?.name ?? "未分類"}
+                  {expense.location ? <span className="font-bold text-ink/55"> / {expense.location}</span> : null}
+                </span>
+                <span className="mt-1 block text-xs font-bold text-ink/50">
+                  {expense.date.replaceAll("-", "/")} / {getExpensePayerLabel(expense)} / {getPaymentMethodLabel(data, expense)}
+                  {expense.target !== "shared" ? ` / ${targetLabels[expense.target]}` : ""}
+                </span>
+                {expense.memo ? <span className="mt-1 block truncate text-xs font-bold text-ink/50">{expense.memo}</span> : null}
+              </span>
+              <strong className="shrink-0 text-base text-ink">{yen(expense.amount)}</strong>
+            </button>
+            {isEditing ? (
+              <ExpenseEditForm data={data} expense={expense} categories={categories} onCancel={() => setEditingExpenseId(null)} />
+            ) : (
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <button className="min-h-11 rounded-xl border border-emerald-900/10 bg-white px-4 text-sm font-bold text-leaf transition active:scale-[0.98]" type="button" onClick={() => setEditingExpenseId(expense.id)}>編集</button>
+                <ExpenseDeleteForm
+                  id={expense.id}
+                  householdGroupId={data.householdGroupId}
+                  onError={(message) => setDeleteError(message ? { id: expense.id, message } : null)}
+                />
+              </div>
+            )}
+            {deleteError?.id === expense.id ? <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-warn">{deleteError.message}</p> : null}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -257,12 +321,11 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
   const [location, setLocation] = useState("");
   const [memo, setMemo] = useState("");
   const [error, setError] = useState("");
-  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [receiptFieldKey, setReceiptFieldKey] = useState(0);
   const [isCategorySheetOpen, setIsCategorySheetOpen] = useState(false);
 
   const currentMonthExpenses = useMemo(() => getMonthScopedData(data).expenses, [data]);
-  const recentExpenses = useMemo(() => currentMonthExpenses.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3), [currentMonthExpenses]);
+  const recentExpenses = useMemo(() => currentMonthExpenses.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), [currentMonthExpenses]);
   const total = useMemo(() => currentMonthExpenses.reduce((sum, expense) => sum + expense.amount, 0), [currentMonthExpenses]);
   const displayError = error || errorMessage;
 
@@ -450,56 +513,12 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
       <MetricCard label="今月の変動費" value={yen(total)} tone="accent" />
 
       <ListSection title="直近の支出">
-        {recentExpenses.length === 0 ? (
-          <div className="rounded-2xl bg-cream/60 p-4 text-sm font-bold text-ink/60">
-            <p>まだ支出がありません</p>
-            <p className="mt-1">まずは支出を入力してみましょう</p>
-          </div>
+        <ExpenseList data={data} expenses={recentExpenses} emptyMessage="まだ支出がありません。まずは支出を入力してみましょう" />
+        {currentMonthExpenses.length > 0 ? (
+          <Link href="/spending?basis=accrual&tab=expenses" prefetch className="mt-3 flex min-h-11 items-center justify-center rounded-2xl border border-leaf/30 bg-white px-4 py-2 text-sm font-black text-leaf transition active:scale-[0.98]">
+            今月の支出をすべて見る（{currentMonthExpenses.length}件）
+          </Link>
         ) : null}
-        <MobileCards>
-          {recentExpenses.map((expense) => {
-            const burden = calculateSharedBurden(expense, data);
-            const category = getCategory(data, expense.categoryId);
-            const isEditing = editingExpenseId === expense.id;
-            return (
-              <MobileCard key={expense.id} title={`${category?.icon ?? ""} ${category?.name ?? "未分類"}`} amount={yen(expense.amount)}>
-                <button className="grid gap-1 text-left transition active:scale-[0.99]" type="button" onClick={() => setEditingExpenseId(isEditing ? null : expense.id)}>
-                  <span>{expense.date}</span>
-                  <span>支払者：{getExpensePayerLabel(expense)}</span>
-                  <span>支払い方法：{getPaymentMethodLabel(data, expense)}</span>
-                  <span>対象：{targetLabels[expense.target]}</span>
-                  {expense.location ? <span>場所: {expense.location}</span> : null}
-                  {expense.memo ? <span>{expense.memo}</span> : null}
-                  {data.members.map((member) => <span key={member.id}>{member.name}: {yen(burden[member.id] ?? 0)}</span>)}
-                </button>
-                {isEditing ? (
-                  <ExpenseEditForm data={data} expense={expense} categories={categories} onCancel={() => setEditingExpenseId(null)} />
-                ) : (
-                  <div className="mt-3 flex items-center justify-end gap-2">
-                    <button className="min-h-11 rounded-xl border border-emerald-900/10 bg-white px-4 text-sm font-bold text-leaf transition active:scale-[0.98]" type="button" onClick={() => setEditingExpenseId(expense.id)}>編集</button>
-                    <ExpenseDeleteForm id={expense.id} householdGroupId={data.householdGroupId} />
-                  </div>
-                )}
-              </MobileCard>
-            );
-          })}
-        </MobileCards>
-        <Table headers={["日付", "カテゴリ", "金額", "支払者", "支払い方法", "対象", "メモ"]}>
-          {recentExpenses.map((expense) => {
-            const category = getCategory(data, expense.categoryId);
-            return (
-              <tr key={expense.id}>
-                <Td>{expense.date}</Td>
-                <Td>{category?.name ?? "未分類"}</Td>
-                <Td>{yen(expense.amount)}</Td>
-                <Td>{getExpensePayerLabel(expense)}</Td>
-                <Td>{getPaymentMethodLabel(data, expense)}</Td>
-                <Td>{targetLabels[expense.target]}</Td>
-                <Td>{expense.memo}</Td>
-              </tr>
-            );
-          })}
-        </Table>
       </ListSection>
     </div>
   );
