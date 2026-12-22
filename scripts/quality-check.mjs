@@ -109,6 +109,13 @@ check("今月の支出合計にローン返済を含む", budget.includes("const
 check("ホームの支出カードにカテゴリ・店舗TOPを表示", home.includes("変動費TOP3") && home.includes("TOP店舗") && home.includes('href="/spending"'));
 check("支出詳細画面", spendingPage.includes("カテゴリ別内訳") && spendingPage.includes("店舗別内訳") && spendingPage.includes("今月の支出一覧") && spendingPage.includes("支払い方法別"));
 check("支出詳細はタブと検索で全件確認", spendingPage.includes("spending-search") && spendingPage.includes("filteredExpenses.map") && spendingPage.includes("filteredLocations.map"));
+check(
+  "支出の削除は家計グループIDを送り、削除件数を確認する",
+  expenseEntry.includes('<input type="hidden" name="householdGroupId" value={householdGroupId ?? ""} />') &&
+    !spendingPage.includes("deleteExpense") &&
+    actions.includes('.delete().eq("id", id).eq("household_group_id", householdGroupId).select("id")')
+);
+check("ホーム・入力・支出一覧から登録済みの支出を編集・削除できる", ["export function ExpenseList", "ExpenseEditForm", "ExpenseDeleteForm"].every((text) => expenseEntry.includes(text)) && home.includes("<ExpenseList") && spendingPage.includes("<ExpenseList") && home.includes('href="/spending?basis=accrual&tab=expenses"'));
 check("支出詳細は店舗と支出一覧を共通集計", budget.includes("function getMonthlySpendingInsight") && budget.includes("locationMap") && budget.includes("expenses,"));
 check("月末見込みは実績を下回らない", budget.includes("Math.max(category.monthlyBudget ?? 0, categorySpending.get(category.id) ?? 0)") && budget.includes("unbudgetedSpent"));
 check("月末見込みのペース計算は残り日数ベース", budget.includes("variableExpenseTotal + dailyPace * remainingDays") && budget.includes("getElapsedBudgetDays"));

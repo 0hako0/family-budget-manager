@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { deleteExpense } from "@/app/actions";
+import { ExpenseList } from "@/components/ExpenseQuickEntry";
 import { getMonthlyCashOutflow, getMonthlyPaymentMethodBreakdown, getMonthlySpendingInsight } from "@/lib/budget";
 import { getBudgetData } from "@/lib/data";
 import { getMonthBudgetPeriod } from "@/lib/date";
@@ -180,32 +180,9 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
           {basis === "accrual" && activeTab === "expenses" ? (
             <section className="rounded-[22px] bg-white p-4 shadow-sm">
               <h2 className="text-base font-black text-ink">今月の支出一覧</h2>
-              <div className="mt-3 grid gap-2">
-                {filteredExpenses.length === 0 ? <EmptyFiltered /> : null}
-                {filteredExpenses.map((item) => (
-                  <div key={item.expense.id} className="rounded-2xl bg-cream/60 p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-black text-ink">{item.location}</p>
-                        <p className="mt-1 text-xs font-bold text-ink/50">{item.expense.date.replaceAll("-", "/")} / {item.categoryName}</p>
-                        <p className="mt-1 text-xs font-bold text-ink/50">{item.paymentMethod}</p>
-                        {item.expense.memo ? <p className="mt-1 text-xs font-bold text-ink/50">{item.expense.memo}</p> : null}
-                      </div>
-                      <strong className="shrink-0 text-base text-ink">{yen(item.expense.amount)}</strong>
-                    </div>
-                    <div className="mt-3 flex items-center justify-end gap-2">
-                      <Link href="/expenses" prefetch className="flex min-h-10 items-center rounded-xl border border-emerald-900/10 bg-white px-4 text-xs font-black text-leaf transition active:scale-[0.98]">
-                        編集
-                      </Link>
-                      <form action={deleteExpense}>
-                        <input type="hidden" name="id" value={item.expense.id} />
-                        <button className="min-h-10 rounded-xl bg-red-50 px-4 text-xs font-black text-warn transition active:scale-[0.98]" type="submit">
-                          削除
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                ))}
+              <p className="mt-1 text-xs font-bold text-ink/45">タップすると、その場で編集・削除できます。</p>
+              <div className="mt-3">
+                <ExpenseList data={data} expenses={filteredExpenses.map((item) => item.expense)} emptyMessage="条件に合う支出はありません" />
               </div>
             </section>
           ) : null}
