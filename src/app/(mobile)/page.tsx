@@ -259,7 +259,7 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
         <section className="rounded-[22px] bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-base font-black text-ink">支払内訳</h2>
-            <Link href="/reports" prefetch className="text-sm font-bold text-leaf">詳しく見る</Link>
+            <Link href="/schedule" prefetch className="text-sm font-bold text-leaf">詳しく見る</Link>
           </div>
           {payerBreakdown.length === 0 ? <p className="rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/60">今月の支出はまだありません</p> : null}
           <div className="grid gap-2">
@@ -322,8 +322,8 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
           <Shortcut href="/payments" label="共通支払い方法を見る" />
           <Shortcut href="/payments#credit-card-bills" label="クレカ請求を見る" />
           <Shortcut href="/goals" label="貯金目標を見る" />
-          <Shortcut href="/reports" label="支払内訳を見る" />
-          <Shortcut href="/reports" label="サブスク候補を見る" />
+          <Shortcut href="/schedule" label="支払内訳を見る" />
+          <Shortcut href="/schedule#subscription-candidates" label="サブスク候補を見る" />
         </div>
         <p className="mt-3 text-[11px] font-bold text-ink/35">currentPeriod: {period.startDate} to {period.endDate}</p>
       </section>

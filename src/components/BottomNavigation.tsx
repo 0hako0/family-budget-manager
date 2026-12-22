@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
-const navItems = [
+const navItems: Array<{ href: string; label: string; matches?: string[] }> = [
   { href: "/", label: "ホーム" },
   { href: "/expenses", label: "入力" },
-  { href: "/fixed-costs", label: "固定費" },
+  { href: "/fixed-costs", label: "固定・収入", matches: ["/fixed-costs", "/incomes", "/savings", "/loans"] },
   { href: "/reports", label: "レポート" },
   { href: "/settings", label: "設定" }
 ];
@@ -33,7 +33,8 @@ export function BottomNavigation() {
     >
       <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
         {navItems.map((item) => {
-          const isActive = activeHref === item.href || (item.href !== "/" && activeHref.startsWith(item.href));
+          const isActive =
+            activeHref === item.href || (item.href !== "/" && (item.matches ?? [item.href]).some((path) => activeHref.startsWith(path)));
           return (
             <Link
               key={item.href}

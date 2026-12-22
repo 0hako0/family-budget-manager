@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { closeCurrentMonth, saveCategory } from "@/app/actions";
 import { CategoryBudgetList } from "@/components/CategoryBudgetList";
 import { CategoryPieChart, CategoryTrendChart, MonthlyTrendChart } from "@/components/Charts";
+import { ExpenseList } from "@/components/ExpenseQuickEntry";
 import { FormSubmitButton } from "@/components/FormSubmitButton";
 import {
   getCalendarDaySummaries,
@@ -13,14 +14,12 @@ import {
   getMonthlyCategoryBudgetProgress,
   getMonthlyComparison,
   getMonthlyTrend,
-  getExpensePayerLabel,
-  getPaymentMethodLabel,
   groupExpensesByCategory,
   sumBy
 } from "@/lib/budget";
 import { getCurrentMonthPeriodJST, getMonthBudgetPeriod, getReferenceDateFromMonthKey, shiftMonthKey } from "@/lib/date";
 import { yen } from "@/lib/format";
-import type { BudgetData, CompareTarget, ExpenseTarget } from "@/lib/types";
+import type { BudgetData, CompareTarget } from "@/lib/types";
 
 const tabs = ["カテゴリ別", "月別推移", "比較", "カレンダー"] as const;
 const trendModes = ["合計", "カテゴリ別"] as const;
@@ -31,12 +30,6 @@ const compareTargets: Array<{ value: CompareTarget; label: string }> = [
   { value: "six_months_ago", label: "半年前" },
   { value: "same_month_last_year", label: "1年前同月" }
 ];
-
-const targetLabels: Record<ExpenseTarget, string> = {
-  shared: "共有",
-  self_only: "自分のみ",
-  partner_only: "パートナーのみ"
-};
 
 export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData; budgetSuggestions?: Record<string, number> }) {
   const currentPeriod = getCurrentMonthPeriodJST();
@@ -62,6 +55,10 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
       .map(([categoryId, amount]) => ({ category: getCategory(data, categoryId), amount }))
       .sort((a, b) => b.amount - a.amount);
   }, [data, scopedData.fixedCosts]);
+  const budgetEditableCategories = useMemo(
+    () => data.categories.filter((category) => category.kind === "expense" && !category.archived).sort((a, b) => a.sortOrder - b.sortOrder),
+    [data.categories]
+  );
   const unbudgetedSuggestions = useMemo(
     () => data.categories.filter((category) => category.kind === "expense" && !category.archived && !category.monthlyBudget && budgetSuggestions[category.id]),
     [data.categories, budgetSuggestions]
@@ -112,6 +109,39 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
           <section className="rounded-[22px] bg-white p-4 shadow-sm">
             <h2 className="text-base font-black text-ink">カテゴリ予算</h2>
             <div className="mt-3"><CategoryBudgetList items={categoryBudgetItems} /></div>
+            <details className="mt-3 rounded-2xl bg-cream/55 p-3">
+              <summary className="min-h-11 cursor-pointer list-none py-2 text-sm font-black text-leaf">カテゴリ予算を変更する</summary>
+              <p className="text-xs font-bold text-ink/50">金額を空にして保存すると、そのカテゴリの予算を外します。</p>
+              <div className="mt-3 grid gap-2">
+                {budgetEditableCategories.map((category) => (
+                  <form key={category.id} action={saveCategory} className="flex items-center gap-2 rounded-2xl bg-white p-3">
+                    <input type="hidden" name="id" value={category.id} />
+                    <input type="hidden" name="householdGroupId" value={data.householdGroupId ?? ""} />
+                    <input type="hidden" name="kind" value={category.kind} />
+                    <input type="hidden" name="name" value={category.name} />
+                    <input type="hidden" name="icon" value={category.icon} />
+                    <input type="hidden" name="color" value={category.color} />
+                    <input type="hidden" name="sortOrder" value={category.sortOrder} />
+                    {category.favorite ? <input type="hidden" name="favorite" value="on" /> : null}
+                    {category.hidden ? <input type="hidden" name="hidden" value="on" /> : null}
+                    <label className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-black text-ink">{category.icon} {category.name}</span>
+                      <input
+                        className="mobile-input mt-1"
+                        name="monthlyBudget"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        defaultValue={category.monthlyBudget ?? ""}
+                        placeholder={budgetSuggestions[category.id] ? `提案 ${budgetSuggestions[category.id]}` : "月予算"}
+                        aria-label={`${category.name}の月予算`}
+                      />
+                    </label>
+                    <FormSubmitButton idleLabel="保存" pendingLabel="保存中..." className="min-h-11 shrink-0 self-end rounded-xl bg-leaf px-4 text-xs font-black text-white transition active:scale-[0.98] disabled:opacity-50" />
+                  </form>
+                ))}
+              </div>
+            </details>
             {categoryData.length > 0 ? <CategoryPieChart data={categoryData} /> : <p className="mt-4 rounded-2xl bg-cream/60 p-4 text-sm font-bold text-ink/60">この月の支出はまだありません</p>}
           </section>
 
@@ -261,6 +291,9 @@ function ExpenseCalendar({ data, referenceDate }: { data: BudgetData; referenceD
   useEffect(() => setSelectedDate(period.startDate), [period.startDate]);
   const selectedCell = cells.find((cell) => cell.date === selectedDate);
   const selectedItems = selectedCell?.items ?? [];
+  // 支出は共通の一覧で表示し、過去の月でもその場で編集・削除できるようにする。固定費は固定費タブで編集する。
+  const selectedExpenses = selectedItems.flatMap((item) => (item.kind !== "fixed_cost" && item.expense ? [item.expense] : []));
+  const selectedFixedCosts = selectedItems.filter((item) => item.kind === "fixed_cost");
   const maxDailyTotal = Math.max(1, ...cells.map((cell) => cell.total));
   const monthTotal = sumBy(cells.filter((cell) => cell.inMonth), (cell) => cell.total);
 
@@ -284,21 +317,21 @@ function ExpenseCalendar({ data, referenceDate }: { data: BudgetData; referenceD
       <section className="rounded-[22px] bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between"><h3 className="text-base font-black text-ink">{selectedDate.replaceAll("-", "/")}</h3><p className="text-sm font-black text-leaf">合計 {yen(selectedCell?.total ?? 0)}</p></div>
         {selectedItems.length === 0 ? <p className="mt-3 rounded-2xl bg-cream/60 p-4 text-sm font-bold text-ink/60">この日の支出・固定費はありません</p> : null}
+        {selectedExpenses.length > 0 ? (
+          <div className="mt-3">
+            <p className="mb-2 text-[11px] font-bold text-ink/45">支出はタップすると、その場で編集・削除できます。</p>
+            <ExpenseList data={data} expenses={selectedExpenses} />
+          </div>
+        ) : null}
         <div className="mt-3 grid gap-3">
-          {selectedItems.map((item) => {
+          {selectedFixedCosts.map((item) => {
             const category = getCategory(data, item.categoryId);
             return (
               <article key={`${item.kind}-${item.id}`} className="rounded-2xl bg-cream/60 p-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-black text-ink">{category?.icon} {category?.name ?? "未分類"}</p>
-                    {item.kind === "fixed_cost" ? (
-                      <p className="mt-1 text-xs font-bold text-ink/55">{item.label} / 固定費（毎月）</p>
-                    ) : (
-                      <p className="mt-1 text-xs font-bold text-ink/55">
-                        {item.expense!.location || item.expense!.memo || "場所・メモなし"} / {getExpensePayerLabel(item.expense!)} / {getPaymentMethodLabel(data, item.expense!)} / {targetLabels[item.expense!.target]}
-                      </p>
-                    )}
+                    <p className="mt-1 text-xs font-bold text-ink/55">{item.label} / 固定費（毎月）</p>
                   </div>
                   <p className="shrink-0 text-sm font-black text-ink">{yen(item.amount)}</p>
                 </div>
