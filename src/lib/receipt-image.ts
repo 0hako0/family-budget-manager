@@ -41,6 +41,13 @@ export async function uploadReceiptImage(compressed: CompressedReceiptImage, hou
   return path;
 }
 
+/** 保存に使われなかったレシート画像をストレージから消す（失敗しても保存の流れは止めない）。 */
+export async function removeReceiptImages(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  const supabase = createClient();
+  await supabase.storage.from("receipts").remove(paths);
+}
+
 export function loadImage(url: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
