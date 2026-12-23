@@ -106,13 +106,15 @@ const DISCOUNT_WORD = /値引|割引|値下|ネビキ|ﾈﾋﾞｷ|クーポン/
 const DISCOUNT_SUMMARY_WORD = /計|対象|率|額合|累計/;
 const MINUS_AMOUNT = /(?:^|\s)[-−‐ー▲△]\s*[¥\\]?\s*([0-9][0-9,]*)\s*$|[¥\\]?\s*([0-9][0-9,]*)\s*[-−]\s*$/;
 
+type DiscountLine = { name: string; amount: number; offset: number; grouped: boolean };
+
 /**
  * 読み取った全文から「値引 -120」のような行を探す。金額は同じ行か、すぐ後の2行までにあるものを使う
  * （Azure の全文では、品名と金額が別の行に分かれることがあるため）。
  * 返す offset は、その行が全文のどこにあるか（すぐ上の品目につなげるのに使う）。
  */
-function findDiscountLines(content: string): { name: string; amount: number; offset: number }[] {
-  const found: { name: string; amount: number; offset: number }[] = [];
+function findDiscountLines(content: string): DiscountLine[] {
+  const found: DiscountLine[] = [];
   const lines: { text: string; offset: number }[] = [];
   let offset = 0;
   for (const raw of content.split("\n")) {
@@ -135,7 +137,9 @@ function findDiscountLines(content: string): { name: string; amount: number; off
       if (Number.isFinite(amount) && amount > 0 && amount < MAX_AMOUNT) {
         const heading = line.text.replace(MINUS_AMOUNT, "").replace(/[*＊◆◇=＝]+/g, " ");
         const label = [heading, ...details].join(" ").replace(/\(\s+/g, "(").replace(/\s+/g, " ").trim();
-        found.push({ name: (label || "値引").slice(0, 60), amount, offset: line.offset });
+        // 「**** まとめ値引き ****」の見出しの下の値引きは、どの商品のものか並び順だけでは決めない（商品にはつなげない）。
+        const grouped = /まとめ|[*＊]{2,}/.test(line.text);
+        found.push({ name: (label || "値引").slice(0, 60), amount, offset: line.offset, grouped });
       }
       break;
     }
@@ -143,7 +147,7 @@ function findDiscountLines(content: string): { name: string; amount: number; off
   return found.slice(0, 50);
 }
 
-/** 値引きの行を、全文の中で直前にある品目のすぐ後ろに入れる。位置が分からなければ最後に足す。 */
+/** 値引きの行を、全文の中での並び順どおりに品目の間に入れる。位置が分からなければ最後に足す。 */
 function addDiscounts(items: PositionedItem[], content: string | undefined): ReceiptItem[] {
   const hasDiscountItem = items.some((item) => item.discount);
   const discounts = content && !hasDiscountItem ? findDiscountLines(content) : [];
@@ -162,12 +166,13 @@ function addDiscounts(items: PositionedItem[], content: string | undefined): Rec
   return result;
 }
 
-function toDiscountItem(discount: { name: string; amount: number }, previous: ReceiptItem | undefined): ReceiptItem {
+/** 値引きの品目を作る。商品のすぐ下の普通の値引きだけ、その商品の名前を discountFor に入れる。 */
+function toDiscountItem(discount: DiscountLine, previous: ReceiptItem | undefined): ReceiptItem {
   return {
     name: discount.name,
     totalPrice: -discount.amount,
     discount: true,
-    ...(previous && !previous.discount ? { discountFor: previous.name } : {})
+    ...(previous && !previous.discount && !discount.grouped ? { discountFor: previous.name } : {})
   };
 }
 
