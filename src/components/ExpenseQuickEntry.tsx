@@ -65,12 +65,12 @@ export function ExpenseList({ data, expenses, emptyMessage = "まだ支出があ
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {expenses.map((expense) => {
         const category = getCategory(data, expense.categoryId);
         const isEditing = editingExpenseId === expense.id;
         return (
-          <div key={expense.id} className="rounded-2xl bg-cream/60 p-3">
+          <div key={expense.id} className="min-w-0 rounded-2xl bg-cream/60 p-3">
             <button
               className="flex w-full items-start justify-between gap-3 text-left transition active:scale-[0.99]"
               type="button"
@@ -445,7 +445,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
                   key={`${index}-${item.name}`}
                   className={`flex items-baseline justify-between gap-3 text-xs font-bold ${item.discount ? "pl-3 text-rose-700/80" : "text-ink/75"}`}
                 >
-                  <span className="min-w-0 break-words">
+                  <span className="min-w-0 flex-1 break-words">
                     {item.name}
                     {item.quantity !== undefined && item.quantity !== 1 ? ` ×${item.quantity}` : ""}
                   </span>
@@ -552,7 +552,7 @@ function ExpenseEditForm({ data, expense, categories, onCancel }: { data: Budget
           setError("カテゴリを選択してください");
         }
       }}
-      className="mt-3 grid gap-3 rounded-2xl bg-white p-3"
+      className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl bg-white p-3"
     >
       <input type="hidden" name="id" value={expense.id} />
       {expense.receiptItems?.length ? <SavedReceiptItems items={expense.receiptItems} /> : null}
@@ -1053,7 +1053,7 @@ function PaymentMethodFields({ data, value, onChange }: { data: BudgetData; valu
 function SavedReceiptItems({ items }: { items: ReceiptItem[] }) {
   const total = items.every((item) => item.totalPrice !== undefined) ? items.reduce((sum, item) => sum + (item.totalPrice as number), 0) : undefined;
   return (
-    <details className="rounded-2xl bg-cream/60 px-3 py-2" open>
+    <details className="min-w-0 rounded-2xl bg-cream/60 px-3 py-2" open>
       <summary className="min-h-9 cursor-pointer py-2 text-xs font-black text-ink/60">レシートの品目（{items.length}件）</summary>
       <ul className="space-y-1 pb-2">
         {items.map((item, index) => (
@@ -1061,7 +1061,7 @@ function SavedReceiptItems({ items }: { items: ReceiptItem[] }) {
             key={`${index}-${item.name}`}
             className={`flex items-baseline justify-between gap-3 text-xs font-bold ${item.discount ? "pl-3 text-rose-700/80" : "text-ink/75"}`}
           >
-            <span className="min-w-0 break-words">
+            <span className="min-w-0 flex-1 break-words">
               {item.name}
               {item.quantity !== undefined && item.quantity !== 1 ? ` ×${item.quantity}` : ""}
               {item.unitPrice !== undefined && item.quantity !== undefined && item.quantity !== 1 ? `（単価${item.unitPrice.toLocaleString("ja-JP")}円）` : ""}
@@ -1077,7 +1077,7 @@ function SavedReceiptItems({ items }: { items: ReceiptItem[] }) {
 
 function Field({ label, children, className = "", note }: { label: string; children: React.ReactNode; className?: string; note?: string }) {
   return (
-    <label className={`grid gap-1 text-sm font-bold text-ink/65 ${className}`}>
+    <label className={`grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 text-sm font-bold text-ink/65 ${className}`}>
       {label}
       {children}
       {note ? <span className="text-xs font-black text-amber-700">{note}。確かめて直してください。</span> : null}

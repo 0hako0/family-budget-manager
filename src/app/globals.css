@@ -41,6 +41,23 @@ a {
 
 @layer components {
   .mobile-input {
-    @apply min-h-12 rounded-2xl border border-emerald-900/10 bg-white px-4 py-3 text-base text-ink outline-none transition focus:border-leaf focus:ring-2 focus:ring-leaf/15;
+    @apply min-h-12 w-full min-w-0 max-w-full rounded-2xl border border-emerald-900/10 bg-white px-4 py-3 text-base text-ink outline-none transition focus:border-leaf focus:ring-2 focus:ring-leaf/15;
   }
+}
+
+/*
+ * スマホ幅（375〜390px）が基本。
+ * 列を指定していない grid は、中身の最小幅（1行固定の店名など）で列が画面より広がり、
+ * ページ全体が横に伸びてしまう。列の最小を 0 にして、画面の幅に収める。
+ */
+.grid {
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+/* iPhone の日付・時刻の入力欄が中身の幅のまま枠からはみ出さないようにする。 */
+input[type="date"],
+input[type="month"],
+input[type="time"],
+input[type="datetime-local"] {
+  min-width: 0;
 }
