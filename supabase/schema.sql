@@ -565,7 +565,11 @@ declare
   member_display_name text := coalesce(nullif(display_name, ''), 'パートナー');
 begin
   if current_user_id is null then
-    raise exception 'not authenticated';
+    raise exception 'ログイン状態を確認できませんでした。もう一度ログインしてください。';
+  end if;
+
+  if normalized_code = '' then
+    raise exception '家計コードを入力してください。';
   end if;
 
   select id into target_group_id
@@ -574,22 +578,22 @@ begin
   limit 1;
 
   if target_group_id is null then
-    raise exception '招待コードが見つかりません';
+    raise exception '家計コードが見つかりません。コードを確認してください。';
   end if;
-
-  select email into current_email from auth.users where id = current_user_id;
-
-  insert into public.users (id, email, display_name)
-  values (current_user_id, coalesce(current_email, ''), display_name)
-  on conflict (id) do update
-  set display_name = excluded.display_name,
-      email = excluded.email;
 
   select id into existing_member_id
   from public.household_members
   where household_group_id = target_group_id
     and user_id = current_user_id
   limit 1;
+
+  select email into current_email from auth.users where id = current_user_id;
+
+  insert into public.users (id, email, display_name)
+  values (current_user_id, coalesce(current_email, ''), member_display_name)
+  on conflict (id) do update
+  set display_name = excluded.display_name,
+      email = excluded.email;
 
   if existing_member_id is null then
     insert into public.household_members (household_group_id, user_id, display_name, role, custom_share_ratio)
