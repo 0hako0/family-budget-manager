@@ -11,6 +11,20 @@ export type ReceiptDraft = {
   date?: string;
   /** お店の名前。見つからなければ undefined。 */
   storeName?: string;
+  /** 品目（Azure の読み取りのときだけ入る。端末内の読み取りでは取らない）。 */
+  items?: ReceiptItem[];
+};
+
+/** レシートの1行の品目。ZaikoCanvas（在庫アプリ）との連携を見据えて expenses.receipt_items（jsonb）に保存する形。 */
+export type ReceiptItem = {
+  /** 品名（レシートに印字されたままの文字）。 */
+  name: string;
+  /** 個数。読めなければ undefined。 */
+  quantity?: number;
+  /** 単価（円）。読めなければ undefined。 */
+  unitPrice?: number;
+  /** その行の金額（円）。読めなければ undefined。 */
+  totalPrice?: number;
 };
 
 const MAX_AMOUNT = 10_000_000;

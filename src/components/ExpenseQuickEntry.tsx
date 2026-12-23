@@ -12,8 +12,8 @@ import { getTodayJSTDateString } from "@/lib/date";
 import { yen } from "@/lib/format";
 import { compressReceiptImage, prepareReceiptOcrImages, removeReceiptImages, uploadReceiptImage, type CompressedReceiptImage, type ReceiptCrop } from "@/lib/receipt-image";
 import { ReceiptCropSheet } from "@/components/ReceiptCropSheet";
-import { readReceipt, type ReceiptOcrImages } from "@/lib/receipt-ocr";
-import type { ReceiptDraft } from "@/lib/receipt-parse";
+import { isAzureReceiptAvailable, readReceiptAuto, type ReceiptOcrImages } from "@/lib/receipt-ocr";
+import type { ReceiptDraft, ReceiptItem } from "@/lib/receipt-parse";
 import type { BudgetData, Category, Expense, ExpenseTarget, PaymentMethodType } from "@/lib/types";
 import { ListSection } from "./ListSection";
 import { MetricCard } from "./MetricCard";
@@ -154,6 +154,19 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
   const [readProgress, setReadProgress] = useState<number | null>(null);
   const [ocrText, setOcrText] = useState("");
   const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
+  const [ocrItems, setOcrItems] = useState<ReceiptItem[]>([]);
+  const [readSource, setReadSource] = useState<"azure" | "device" | null>(null);
+  const [azureReady, setAzureReady] = useState(false);
+  useEffect(() => {
+    if (!onReceiptRead) return;
+    let active = true;
+    isAzureReceiptAvailable().then((available) => {
+      if (active) setAzureReady(available);
+    });
+    return () => {
+      active = false;
+    };
+  }, [onReceiptRead]);
   /** 枠合わせの画面に出している、撮ったばかりの写真。 */
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const photosRef = useRef(photos);
@@ -234,9 +247,11 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
     setStatus("");
     setReadProgress(0);
     try {
-      const result = await readReceipt(sources, getTodayJSTDateString(), (percent) => setReadProgress(percent));
+      const result = await readReceiptAuto(sources, getTodayJSTDateString(), (percent) => setReadProgress(percent));
       setOcrText(result.text.slice(0, 5000));
       setOcrConfidence(result.confidence);
+      setOcrItems(result.draft.items ?? []);
+      setReadSource(result.source);
       const draft = result.draft;
       const { filled, kept, missing } = onReceiptRead(draft, { overwrite });
       const keptNote = kept.length > 0 ? `${kept.join("・")}は手で入れた内容のままにしました（読み取った値で直すには「もう一度読み取る」を押します）。` : "";
@@ -244,12 +259,19 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
         missing.length > 0
           ? `${missing.join("・")}は読み取れませんでした${missing.includes("日付") ? "（日付は今日のままです）" : ""}。手で直してください。`
           : "";
+      const sourceNote =
+        result.source === "azure"
+          ? `Azureで読み取りました${result.currencyCode && result.currencyCode !== "JPY" ? `（通貨が${result.currencyCode}として返ってきたので、金額を確かめてください）` : ""}。`
+          : result.fallbackReason
+            ? `${result.fallbackReason}この端末の中で読み取りました。`
+            : "";
       setStatus(
-        filled.length > 0
+        sourceNote +
+        (filled.length > 0
           ? `${filled.join("・")}を入れました。読み間違いがあるかもしれないので、確かめてから保存してください。${missingNote}${keptNote}`
           : kept.length > 0
             ? `${missingNote}${keptNote}`
-            : "金額や日付を読み取れませんでした。明るい場所で、レシートを枠いっぱいにまっすぐ撮り直すと読みやすくなります。"
+            : "金額や日付を読み取れませんでした。明るい場所で、レシートを枠いっぱいにまっすぐ撮り直すと読みやすくなります。")
       );
     } catch {
       setStatus("読み取りに失敗しました。通信できる場所でもう一度試してください（初回は読み取り用のデータをダウンロードします）。");
@@ -340,6 +362,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
         ) : null}
         {ocrText ? <input type="hidden" name="receiptOcrText" value={ocrText} /> : null}
         {ocrConfidence !== null ? <input type="hidden" name="receiptConfidence" value={ocrConfidence} /> : null}
+        {readSource !== null ? <input type="hidden" name="receiptItems" value={JSON.stringify(ocrItems)} /> : null}
         {photos.length > 1 ? (
           <p className="text-xs font-bold text-ink/50">
             {photos.length}枚の写真{saveReceiptImages ? "をこの支出に添付します" : "を読み取ります"}（長いレシートの続きなど）。
@@ -393,11 +416,32 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
           </button>
         ) : null}
         {onReceiptRead && readProgress !== null ? (
-          <p className="text-xs font-bold text-ink/50">この端末の中で読み取っています。初回だけ読み取り用のデータ（数MB）をダウンロードするので、少し時間がかかります。</p>
+          <p className="text-xs font-bold text-ink/50">
+            {azureReady
+              ? "Azureで読み取っています（写真を読み取りのためにMicrosoft Azureへ送り、読み取り後すぐ消します）。"
+              : "この端末の中で読み取っています。初回だけ読み取り用のデータ（数MB）をダウンロードするので、少し時間がかかります。"}
+          </p>
+        ) : null}
+        {onReceiptRead && readProgress === null && ocrItems.length > 0 ? (
+          <div className="rounded-2xl bg-white px-4 py-3">
+            <p className="text-xs font-black text-ink/60">読み取った品目（{ocrItems.length}件・保存時に一緒に記録します）</p>
+            <ul className="mt-2 space-y-1">
+              {ocrItems.map((item, index) => (
+                <li key={`${index}-${item.name}`} className="flex items-baseline justify-between gap-3 text-xs font-bold text-ink/75">
+                  <span className="min-w-0 break-words">
+                    {item.name}
+                    {item.quantity !== undefined && item.quantity !== 1 ? ` ×${item.quantity}` : ""}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{item.totalPrice !== undefined ? `${item.totalPrice.toLocaleString("ja-JP")}円` : ""}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         {onReceiptRead && photos.length === 0 ? (
           <p className="text-xs font-bold text-ink/50">
-            撮った後、レシートに枠を合わせると、金額・日付・お店を読み取って下の欄に入れます。
+            撮った後、レシートに枠を合わせると、金額・日付・お店{azureReady ? "・品目" : ""}を読み取って下の欄に入れます。
+            {azureReady ? "読み取りのため、写真をMicrosoft Azureに送ります（読み取り後すぐ消します）。" : ""}
             {saveReceiptImages ? "" : "写真は保存されません（保存するには設定の「レシート画像を保存する」をオンにします）。"}
           </p>
         ) : null}

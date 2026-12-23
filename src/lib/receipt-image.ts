@@ -36,7 +36,12 @@ export async function compressReceiptImage(file: File, maxLongEdge = 1280, quali
 export type ReceiptCropRect = { x: number; y: number; width: number; height: number };
 export type ReceiptCrop = { rect: ReceiptCropRect; rotation: 0 | 90 | 180 | 270 };
 
-export type ReceiptOcrImageSet = { primary: Blob; alternate: Blob };
+export type ReceiptOcrImageSet = {
+  primary: Blob;
+  alternate: Blob;
+  /** 切り抜いただけのカラー画像（JPEG、長辺1800pxまで）。Azure の読み取りに送る。白黒にしない方がAIの読み取りは正確なため。 */
+  color: Blob;
+};
 
 /**
  * 写真を rotation だけ時計回りに回したキャンバスを返す（0なら回さずに画像をそのまま返す）。
@@ -169,13 +174,27 @@ export async function prepareReceiptOcrImages(file: File, crop?: ReceiptCrop): P
       };
       const primary = await renderForOcr(oriented.source, box, 1400);
       const alternate = await renderForOcr(oriented.source, box, 1000);
-      return { primary, alternate };
+      const color = await renderColor(oriented.source, box, 1800);
+      return { primary, alternate, color };
     } finally {
       oriented.release();
     }
   } finally {
     URL.revokeObjectURL(imageUrl);
   }
+}
+
+/** 切り抜いた範囲を、色はそのままで長辺 maxLongEdge px までに縮めた JPEG にする（Azure の無料プランは1枚4MBまで）。 */
+async function renderColor(source: CanvasImageSource, box: { x: number; y: number; width: number; height: number }, maxLongEdge: number): Promise<Blob> {
+  const scale = Math.min(1, maxLongEdge / Math.max(box.width, box.height));
+  const outWidth = Math.max(1, Math.round(box.width * scale));
+  const outHeight = Math.max(1, Math.round(box.height * scale));
+  const output = resampleRegion(source, box, outWidth, outHeight);
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    output.toBlob((result) => (result ? resolve(result) : reject(new Error("画像を読み取れませんでした。"))), "image/jpeg", 0.85);
+  });
+  releaseCanvas(output);
+  return blob;
 }
 
 async function renderForOcr(source: CanvasImageSource, box: { x: number; y: number; width: number; height: number }, targetWidth: number): Promise<Blob> {

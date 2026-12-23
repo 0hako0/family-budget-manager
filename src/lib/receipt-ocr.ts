@@ -1,12 +1,15 @@
 "use client";
 
 import { mergeReadings, needsAnotherReading, parseReceiptTextDetailed, type ReceiptReading } from "@/lib/receipt-parse";
+import type { AzureReceiptResponse } from "@/lib/receipt-azure";
 
 /**
- * レシート写真の文字を端末内（ブラウザ）で読み取る。
- * 写真はどこにも送らない。読み取りの仕組み（Tesseract.js）と日本語の辞書データは、
- * 初回だけ公開のCDN（jsDelivr）からダウンロードされ、ブラウザに保存されて次回から使い回される。
- * 有料のサービスやAPIキーは使わない。
+ * レシート写真の文字を読み取る。2つのやり方がある。
+ * - Azure（サーバーに AZURE_DI_ENDPOINT / AZURE_DI_KEY が設定されているときだけ）:
+ *   切り抜いたカラー写真を自分のサーバー経由で Microsoft Azure Document Intelligence に送り、品名・個数まで読む。
+ *   Azure 側では読み取り後すぐ消す処理をしている（消さなくても24時間で自動削除、と公式資料にある）。
+ * - 端末内（Tesseract.js）: 写真はどこにも送らない。読み取りの仕組みと日本語の辞書データは、
+ *   初回だけ公開のCDN（jsDelivr）からダウンロードされ、ブラウザに保存されて次回から使い回される。
  */
 
 /** 1枚の写真から作った、読み取り用の2種類の画像（receipt-image.ts の prepareReceiptForOcr）。 */
@@ -15,16 +18,70 @@ export type ReceiptOcrImages = {
   primary: Blob;
   /** 幅1000pxの白黒画像。足りない項目があれば、2回目に「1つの文章のかたまり」として読む。 */
   alternate: Blob;
+  /** 切り抜いただけのカラー画像。Azure の読み取りに送る。 */
+  color: Blob;
 };
 
 export type ReceiptOcrResult = ReceiptReading & {
   text: string;
-  /** 0〜100。Tesseract が出す読み取りの確からしさの平均。 */
+  /** 0〜100。Tesseract が出す読み取りの確からしさの平均（Azure のときは合計金額の確からしさ）。 */
   confidence: number;
+  /** どちらで読んだか。azure: Microsoft Azure に送って読んだ / device: この端末の中で読んだ。 */
+  source: "azure" | "device";
+  /** Azure で読めずに端末内の読み取りに切り替えたときの理由。 */
+  fallbackReason?: string;
+  /** Azure が返した合計金額の通貨（JPY 以外なら注意を出す）。 */
+  currencyCode?: string;
 };
 
+let azureAvailable: Promise<boolean> | null = null;
+
+/** サーバーに Azure のキーが設定されているか（1回だけ聞いて覚えておく）。 */
+export function isAzureReceiptAvailable(): Promise<boolean> {
+  azureAvailable ??= fetch("/api/receipt/analyze", { cache: "no-store" })
+    .then(async (response) => (response.ok ? Boolean(((await response.json()) as { available?: boolean }).available) : false))
+    .catch(() => false);
+  return azureAvailable;
+}
+
+/**
+ * Azure が使えるときは Azure で読み、使えないときや失敗したときは端末内の読み取り（readReceipt）に切り替える。
+ */
+export async function readReceiptAuto(images: ReceiptOcrImages[], today: string, onProgress?: (percent: number) => void): Promise<ReceiptOcrResult> {
+  let fallbackReason: string | undefined;
+  if (images.length > 0 && (await isAzureReceiptAvailable())) {
+    try {
+      onProgress?.(10);
+      return await readReceiptWithAzure(images, today, onProgress);
+    } catch (error) {
+      fallbackReason = error instanceof Error ? error.message : "Azureで読み取れませんでした。";
+    }
+  }
+  const result = await readReceipt(images, today, onProgress);
+  return { ...result, fallbackReason };
+}
+
+async function readReceiptWithAzure(images: ReceiptOcrImages[], today: string, onProgress?: (percent: number) => void): Promise<ReceiptOcrResult> {
+  const form = new FormData();
+  images.forEach((image, index) => form.append("image", image.color, `receipt-${index + 1}.jpg`));
+  const response = await fetch("/api/receipt/analyze", { method: "POST", body: form, cache: "no-store" });
+  const body = (await response.json().catch(() => ({}))) as Partial<AzureReceiptResponse> & { error?: string };
+  if (!response.ok) throw new Error(body.error ?? "Azureで読み取れませんでした。");
+  onProgress?.(100);
+  // 未来の日付は読み違いとみなして使わない。
+  const date = body.date && body.date <= today ? body.date : undefined;
+  return {
+    draft: { amount: body.amount, date, storeName: body.storeName, items: body.items ?? [] },
+    text: body.text ?? "",
+    confidence: body.confidence ?? 0,
+    source: "azure",
+    currencyCode: body.currencyCode
+  };
+}
+
+/** この端末の中（Tesseract.js）だけで読む。 */
 export async function readReceipt(images: ReceiptOcrImages[], today: string, onProgress?: (percent: number) => void): Promise<ReceiptOcrResult> {
-  if (images.length === 0) return { draft: {}, text: "", confidence: 0 };
+  if (images.length === 0) return { draft: {}, text: "", confidence: 0, source: "device" };
   // 読み取りを使うときだけ読み込む（ふだんの画面表示を重くしないため）。
   const { createWorker, PSM } = await import("tesseract.js");
   // 進み具合: 1回目を0〜50%、2回目を50〜100%として数える（2回目がなければ1回目の後に100%）。
@@ -69,7 +126,7 @@ export async function readReceipt(images: ReceiptOcrImages[], today: string, onP
       confidence = (first.confidence + second.confidence) / 2;
     }
     onProgress?.(100);
-    return { ...reading, text, confidence: Math.round(confidence) };
+    return { ...reading, text, confidence: Math.round(confidence), source: "device" };
   } finally {
     await worker.terminate();
   }
