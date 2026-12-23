@@ -42,6 +42,11 @@ export type AzureReceiptResponse = {
   itemsTotal?: number;
   /** 小計（税抜きの値段で書かれたレシートでは、品目の合計はこれと合う）。 */
   subtotal?: number;
+  /**
+   * 確かめ用: Azure が各品目の範囲として返した全文の位置と、その範囲の文字。
+   * 値引きの行をどの品目の下に入れるかの確かめに使う。画面に出すだけで保存はしない。
+   */
+  itemSpans?: { name: string; start: number; end: number; text: string }[];
 };
 
 const MAX_AMOUNT = 10_000_000;
@@ -206,6 +211,17 @@ export function mapAzureReceipts(results: AzureAnalyzeResult[]): AzureReceiptRes
       response.confidence = Math.round(document.confidence * 100);
     }
     response.items.push(...addDiscounts(toItems(fields.Items), result.content));
+    if (result.content) {
+      const content = result.content;
+      for (const entry of fields.Items?.valueArray ?? []) {
+        const spans = entry.spans ?? [];
+        if (spans.length === 0) continue;
+        const start = Math.min(...spans.map((span) => span.offset));
+        const end = Math.max(...spans.map((span) => span.offset + span.length));
+        const name = toText(entry.valueObject?.Description ?? entry.valueObject?.Name) ?? "";
+        (response.itemSpans ??= []).push({ name, start, end, text: content.slice(start, end).replace(/\n/g, " / ").slice(0, 200) });
+      }
+    }
   }
   response.text = texts.join("\n").slice(0, 5000);
   if (response.items.length > 0 && response.items.every((item) => item.totalPrice !== undefined)) {
