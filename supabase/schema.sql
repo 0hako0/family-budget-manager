@@ -88,6 +88,21 @@ where role is distinct from case
 end;
 alter table public.household_members add constraint household_members_role_check check (role in ('owner', 'member'));
 
+-- 既存DB向け（家計作成の on conflict が使う一意制約）。詳細は supabase/migrations/023_household_members_unique.sql を参照。
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.household_members'::regclass
+      and contype = 'u'
+      and pg_get_constraintdef(oid) = 'UNIQUE (household_group_id, user_id)'
+  ) then
+    alter table public.household_members
+      add constraint household_members_group_user_unique unique (household_group_id, user_id);
+  end if;
+end;
+$$;
+
 create table if not exists public.household_invitations (
   id uuid primary key default gen_random_uuid(),
   household_group_id uuid not null references public.household_groups(id) on delete cascade,
