@@ -173,6 +173,14 @@ check(
     securityLimits.includes("revoke execute on function public.cleanup_expired_receipt_refs() from authenticated")
 );
 
+check(
+  "ログインIDでもログインでき、内部用ドメインでは新規登録できない",
+  actions.includes("resolveLoginIdentifier(value(formData, \"email\"))") &&
+    actions.includes("isLoginIdEmail(email)") &&
+    includes("src/lib/login-id.ts", "kakeicanvas.invalid") &&
+    includes("src/app/login/page.tsx", "メールアドレスまたはログインID")
+);
+
 const failed = checks.filter((item) => !item.passed);
 
 for (const item of checks) {

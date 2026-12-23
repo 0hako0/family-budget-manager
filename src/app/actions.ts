@@ -7,6 +7,7 @@ import { getBudgetData } from "@/lib/data";
 import { getCurrentMonthPeriodJST, getLastDayOfMonth, getReferenceDateFromMonthKey, getTodayJSTDateString, shiftMonthKey } from "@/lib/date";
 import { toJapaneseError } from "@/lib/error-messages";
 import { normalizeInviteCode } from "@/lib/invite-code";
+import { isLoginIdEmail, resolveLoginIdentifier } from "@/lib/login-id";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { CategoryKind } from "@/lib/types";
 
@@ -51,7 +52,10 @@ function revalidateCore() {
 
 export async function signIn(formData: FormData) {
   const supabase = createServerSupabaseClient();
-  const { error } = await supabase.auth.signInWithPassword({ email: value(formData, "email"), password: value(formData, "password") });
+  // メールアドレスでもログインID（テスト用ユーザーなど）でも入れる。IDは内部用ドメインのメールアドレスに変えて渡す。
+  const identifier = resolveLoginIdentifier(value(formData, "email"));
+  if ("error" in identifier) redirect(`/login?error=${encodeURIComponent(identifier.error)}`);
+  const { error } = await supabase.auth.signInWithPassword({ email: identifier.email, password: value(formData, "password") });
   if (error) redirect(`/login?error=${encodeURIComponent(toJapaneseError(error.message))}`);
   redirect("/");
 }
@@ -61,6 +65,8 @@ export async function signUp(formData: FormData) {
   const email = value(formData, "email");
   const password = value(formData, "password");
   const displayName = value(formData, "displayName") || email;
+  // ログインID用の内部ドメインは、Supabase の管理画面で作るテスト用ユーザーだけに使う。
+  if (isLoginIdEmail(email)) redirect(`/signup?error=${encodeURIComponent("このメールアドレスでは登録できません。別のメールアドレスを使ってください。")}`);
   const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { display_name: displayName } } });
   if (error) redirect(`/signup?error=${encodeURIComponent(toJapaneseError(error.message))}`);
   if (!data.session) {
