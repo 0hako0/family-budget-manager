@@ -40,6 +40,8 @@ export type AzureReceiptResponse = {
   currencyCode?: string;
   /** 品目（値引きを含む）の金額の合計。金額の読めない品目が1つでもあれば undefined。 */
   itemsTotal?: number;
+  /** 小計（税抜きの値段で書かれたレシートでは、品目の合計はこれと合う）。 */
+  subtotal?: number;
 };
 
 const MAX_AMOUNT = 10_000_000;
@@ -120,16 +122,20 @@ function findDiscountLines(content: string): { name: string; amount: number; off
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     if (!DISCOUNT_WORD.test(line.text) || DISCOUNT_SUMMARY_WORD.test(line.text)) continue;
-    for (let look = index; look <= Math.min(index + 2, lines.length - 1); look += 1) {
-      // 次の行がまた別の値引きなら、その行の金額は使わない。
-      if (look > index && DISCOUNT_WORD.test(lines[look].text)) break;
+    // 「**** まとめ値引き ****」の見出しの下に「A豚2P980円 ( 2個) -16」のような行が続くことがあるので、4行先まで見る。
+    const details: string[] = [];
+    for (let look = index; look <= Math.min(index + 4, lines.length - 1); look += 1) {
+      // 次の行がまた別の値引きや小計・合計なら、そこから先の金額は使わない。
+      if (look > index && (DISCOUNT_WORD.test(lines[look].text) || /小計|合計|税/.test(lines[look].text))) break;
+      if (look > index) details.push(lines[look].text.replace(MINUS_AMOUNT, "").trim());
       const match = lines[look].text.match(MINUS_AMOUNT);
       const digits = match?.[1] ?? match?.[2];
       if (!digits) continue;
       const amount = Number(digits.replace(/,/g, ""));
       if (Number.isFinite(amount) && amount > 0 && amount < MAX_AMOUNT) {
-        const label = line.text.replace(MINUS_AMOUNT, "").replace(/\s+/g, " ").trim();
-        found.push({ name: label || "値引", amount, offset: line.offset });
+        const heading = line.text.replace(MINUS_AMOUNT, "").replace(/[*＊◆◇=＝]+/g, " ");
+        const label = [heading, ...details].join(" ").replace(/\(\s+/g, "(").replace(/\s+/g, " ").trim();
+        found.push({ name: (label || "値引").slice(0, 60), amount, offset: line.offset });
       }
       break;
     }
@@ -179,6 +185,7 @@ export function mapAzureReceipts(results: AzureAnalyzeResult[]): AzureReceiptRes
     // お店の欄にはチェーン名だけ（「Seria」）が入ることがあるので、読み取った文字の上の方にある「〇〇店」の行を足す。
     response.storeName ??= joinStoreAndBranch(toText(fields.MerchantName), result.content ? findBranchName(result.content) : undefined);
     response.date ??= toDate(fields.TransactionDate);
+    response.subtotal = toYen(fields.Subtotal) ?? response.subtotal;
     const total = toYen(fields.Total);
     if (total !== undefined) {
       response.amount = total;

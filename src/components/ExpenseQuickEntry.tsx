@@ -155,7 +155,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
   const [ocrText, setOcrText] = useState("");
   const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
   const [ocrItems, setOcrItems] = useState<ReceiptItem[]>([]);
-  const [itemsCheck, setItemsCheck] = useState<{ itemsTotal: number; amount?: number } | null>(null);
+  const [itemsCheck, setItemsCheck] = useState<{ itemsTotal: number; amount?: number; subtotal?: number } | null>(null);
   const [readSource, setReadSource] = useState<"azure" | "device" | null>(null);
   const [azureReady, setAzureReady] = useState(false);
   useEffect(() => {
@@ -258,7 +258,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
       });
       setOcrConfidence(result.confidence);
       setOcrItems(result.draft.items ?? []);
-      setItemsCheck(result.itemsTotal !== undefined ? { itemsTotal: result.itemsTotal, amount: result.draft.amount } : null);
+      setItemsCheck(result.itemsTotal !== undefined ? { itemsTotal: result.itemsTotal, amount: result.draft.amount, subtotal: result.subtotal } : null);
       setReadSource(result.source);
       const draft = result.draft;
       const { filled, kept, missing } = onReceiptRead(draft, { overwrite });
@@ -454,7 +454,9 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
                   ? "です。"
                   : itemsCheck.itemsTotal === itemsCheck.amount
                     ? "で、レシートの合計と一致しました。"
-                    : `で、レシートの合計（${itemsCheck.amount.toLocaleString("ja-JP")}円）と${Math.abs(itemsCheck.amount - itemsCheck.itemsTotal).toLocaleString("ja-JP")}円違います（税抜きの値段で書かれたレシートや、読み落とした行があると違いが出ます）。`}
+                    : itemsCheck.itemsTotal === itemsCheck.subtotal
+                      ? `で、税抜きの小計と一致しました（合計${itemsCheck.amount.toLocaleString("ja-JP")}円との差は税です）。`
+                      : `で、レシートの合計（${itemsCheck.amount.toLocaleString("ja-JP")}円）と${Math.abs(itemsCheck.amount - itemsCheck.itemsTotal).toLocaleString("ja-JP")}円違います（税抜きの値段で書かれたレシートや、読み落とした行があると違いが出ます）。`}
               </p>
             ) : null}
           </div>
