@@ -1,6 +1,6 @@
 "use client";
 
-import { mergeReadings, needsAnotherReading, parseReceiptTextDetailed, type ReceiptReading } from "@/lib/receipt-parse";
+import { checkAmountWithEnglishReading, mergeReadings, needsAnotherReading, parseReceiptTextDetailed, type ReceiptReading } from "@/lib/receipt-parse";
 
 /**
  * レシート写真の文字を端末内（ブラウザ）で読み取る。
@@ -13,7 +13,8 @@ import { mergeReadings, needsAnotherReading, parseReceiptTextDetailed, type Rece
 export type ReceiptOcrImages = {
   /** 幅1400pxの白黒画像。1回目に「1列の文章」として読む。 */
   primary: Blob;
-  /** 幅1000pxの白黒画像。足りない項目があれば、2回目に「1つの文章のかたまり」として読む。 */
+  /** 幅1000pxの白黒画像。足りない項目があれば、2回目に「1つの文章のかたまり」として読む。
+   *  （3回目は primary を英語の辞書だけで読み、金額を確かめる） */
   alternate: Blob;
 };
 
@@ -27,13 +28,14 @@ export async function readReceipt(images: ReceiptOcrImages[], today: string, onP
   if (images.length === 0) return { draft: {}, text: "", confidence: 0 };
   // 読み取りを使うときだけ読み込む（ふだんの画面表示を重くしないため）。
   const { createWorker, PSM } = await import("tesseract.js");
-  // 進み具合: 1回目を0〜50%、2回目を50〜100%として数える（2回目がなければ1回目の後に100%）。
+  // 進み具合: 3回の読み取り（日本語1回目、日本語2回目、英語で金額の確かめ）を、それぞれ3分の1として数える。
+  const PASS_COUNT = 3;
   let pass = 0;
   let currentIndex = 0;
   const worker = await createWorker(["jpn", "eng"], 1, {
     logger: (message: { status: string; progress: number }) => {
       if (!onProgress || message.status !== "recognizing text") return;
-      onProgress(Math.round(((pass + (currentIndex + message.progress) / images.length) / 2) * 100));
+      onProgress(Math.min(99, Math.round(((pass + (currentIndex + message.progress) / images.length) / PASS_COUNT) * 100)));
     }
   });
 
@@ -67,6 +69,22 @@ export async function readReceipt(images: ReceiptOcrImages[], today: string, onP
       reading = mergeReadings(reading, parseReceiptTextDetailed(second.text, today));
       text = `${first.text}\n${second.text}`;
       confidence = (first.confidence + second.confidence) / 2;
+    }
+
+    // 3回目: 英語の辞書だけで読み直し、金額を確かめる。日本語の辞書は大きな太字の数字を
+    // 漢字と読み違えることがある（例: 「¥550」を「¥856」や「己己〇」と読む）が、英語の辞書は数字をはっきり読める。
+    // 日本語で「合計」の行から金額が取れたときは読まない。失敗しても、それまでの結果は使う。
+    if (reading.amountLevel !== 1) {
+      pass = 2;
+      try {
+        await worker.reinitialize("eng");
+        await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+        const english = await recognizeAll(images.map((image) => image.primary));
+        reading = checkAmountWithEnglishReading(reading, english.text);
+        text = `${text}\n${english.text}`;
+      } catch {
+        // 英語での確かめは、できなくても読み取り全体は失敗にしない。
+      }
     }
     onProgress?.(100);
     return { ...reading, text, confidence: Math.round(confidence) };

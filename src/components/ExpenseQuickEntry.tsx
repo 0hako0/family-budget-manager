@@ -403,6 +403,13 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
         ) : null}
         {isBusy ? <p className="text-xs font-bold text-ink/50">写真を準備中...</p> : null}
         {status ? <p className="rounded-2xl bg-white px-4 py-3 text-xs font-bold text-ink/70">{status}</p> : null}
+        {onReceiptRead && ocrText ? (
+          // 読み違えの原因を調べられるように、読み取った文字をそのまま見られるようにする。
+          <details className="rounded-2xl bg-white px-4 py-2">
+            <summary className="min-h-9 cursor-pointer py-2 text-xs font-bold text-ink/60">読み取った文字を見る</summary>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all pb-2 text-[11px] leading-relaxed text-ink/70">{ocrText}</pre>
+          </details>
+        ) : null}
       </div>
   );
 

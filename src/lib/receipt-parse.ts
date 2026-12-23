@@ -21,8 +21,29 @@ function normalizeLines(text: string) {
     .normalize("NFKC")
     .replace(/\r/g, "")
     .split("\n")
-    .map((line) => line.trim())
+    .map((line) => fixDigitLookalikes(line.trim()))
     .filter(Boolean);
+}
+
+/** 数字と読み違えやすい文字と、その数字。日本語の辞書で読むと、大きな「5」を「己」、「0」を「〇」と読むことがある。 */
+const DIGIT_LOOKALIKES: Record<string, string> = { O: "0", o: "0", "〇": "0", "己": "5", I: "1", l: "1", "|": "1" };
+
+/**
+ * 数字や「¥」のすぐ後ろ（空白をはさんでもよい）にある読み違えやすい文字を、数字に直す。
+ * 「O」「〇」「己」は、すぐ後ろに数字が続く場合も直す（「TELO72」→「TEL072」）。
+ * 「I」「l」は英単語の中にもよくあるので、数字の後ろのときだけ直す。
+ * （iPhoneの古いSafariは正規表現の後読みが使えないので、置き換えを繰り返して直す）
+ */
+function fixDigitLookalikes(line: string) {
+  let current = line;
+  for (let i = 0; i < 8; i += 1) {
+    const next = current
+      .replace(/([0-9¥\\])\s?([Oo〇己Il|])/g, (_, before: string, char: string) => `${before}${DIGIT_LOOKALIKES[char]}`)
+      .replace(/([O〇己])(?=\s?[0-9])/g, (char: string) => DIGIT_LOOKALIKES[char]);
+    if (next === current) break;
+    current = next;
+  }
+  return current;
 }
 
 /** 日本語の文字の前後に入った余分な空白（OCRでよく入る）を消す。英単語どうしの空白は残す。 */
@@ -126,7 +147,7 @@ export function findTotalAmountDetailed(lines: string[]): { amount?: number; lev
   const yenAmounts = lines
     .filter((line) => !isExcludedLine(line))
     .flatMap((line) => extractYenAmounts(line))
-    .filter(isPlausibleAmount);
+    .filter((value) => isPlausibleAmount(value) && value >= 10);
   return yenAmounts.length > 0 ? { amount: Math.max(...yenAmounts), level: 3 } : {};
 }
 
@@ -300,6 +321,40 @@ export function findStoreName(lines: string[]): string | undefined {
 }
 
 export type ReceiptReading = { draft: ReceiptDraft; amountLevel?: 1 | 2 | 3 };
+
+/** ¥の付いた金額ごとに、何回出てきたかを数える（合計の行と支払いの行で、同じ金額が2回出ることが多い）。 */
+function countYenAmounts(lines: string[]) {
+  const counts: Record<string, number> = {};
+  for (const line of lines) {
+    if (isExcludedLine(line)) continue;
+    for (const value of extractYenAmounts(line)) {
+      if (!isPlausibleAmount(value) || value < 10) continue;
+      counts[String(value)] = (counts[String(value)] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
+/**
+ * 英語の辞書だけで読んだ文字で、金額を確かめ直す。
+ * 日本語の辞書は大きな太字の数字を漢字と読み違えることがあり（「¥550」→「己己〇」など）、
+ * 英語の辞書は日本語を読めない代わりに、「¥550」のような数字は読めることがある。
+ * 品物の値段も同じ金額が何回も出るので、日本語の結果を置き換えるのは控えめにする。
+ * 1. 日本語で「合計」の行から金額が取れていれば、そのまま使う。
+ * 2. 英語で読んだ文字の¥付きの金額のうち一番大きいものが2回以上出てくれば（合計と支払いの行）、それを使う。
+ * 3. 日本語で金額が取れなかったときだけ、英語で読んだ¥付きの一番大きい金額を使う。
+ */
+export function checkAmountWithEnglishReading(reading: ReceiptReading, englishText: string): ReceiptReading {
+  if (reading.draft.amount !== undefined && reading.amountLevel === 1) return reading;
+  const lines = normalizeLines(englishText);
+  const counts = countYenAmounts(lines);
+  const values = Object.keys(counts).map(Number);
+  if (values.length === 0) return reading;
+  const largest = Math.max(...values);
+  if (counts[String(largest)] >= 2) return { draft: { ...reading.draft, amount: largest }, amountLevel: 2 };
+  if (reading.draft.amount !== undefined) return reading;
+  return { draft: { ...reading.draft, amount: largest }, amountLevel: 3 };
+}
 
 /** parseReceiptText と同じだが、合計金額をどう見つけたか（確かさ）も返す。 */
 export function parseReceiptTextDetailed(text: string, today: string): ReceiptReading {
