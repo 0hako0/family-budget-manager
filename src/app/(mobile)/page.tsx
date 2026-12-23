@@ -51,7 +51,7 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
   const widgets = data.settings.homeWidgets;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <MonthlySnapshotRunner enabled={Boolean(data.householdGroupId)} />
       <IntroTutorial />
       {searchParams?.error ? <p className="rounded-2xl bg-red-50 p-3 text-sm font-bold text-warn">{searchParams.error}</p> : null}
