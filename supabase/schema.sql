@@ -375,8 +375,11 @@ begin
   set
     receipt_image_url = null,
     receipt_extra_image_urls = '{}'::text[],
+    receipt_ocr_text = null,
+    receipt_confidence = null,
     receipt_expires_at = null,
-    receipt_compressed_size = null
+    receipt_compressed_size = null,
+    receipt_items = '[]'::jsonb
   where receipt_expires_at is not null
     and receipt_expires_at < now();
 
