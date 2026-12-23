@@ -16,7 +16,7 @@ export type ReceiptOcrResult = {
 export async function readReceiptText(images: Blob[], onProgress?: (percent: number) => void): Promise<ReceiptOcrResult> {
   if (images.length === 0) return { text: "", confidence: 0 };
   // 読み取りを使うときだけ読み込む（ふだんの画面表示を重くしないため）。
-  const { createWorker } = await import("tesseract.js");
+  const { createWorker, PSM } = await import("tesseract.js");
   let currentIndex = 0;
   const worker = await createWorker(["jpn", "eng"], 1, {
     logger: (message: { status: string; progress: number }) => {
@@ -28,6 +28,8 @@ export async function readReceiptText(images: Blob[], onProgress?: (percent: num
   });
 
   try {
+    // レシートは1列に行が並ぶので、「1列の文章」として読ませる（自動の段組み判定だと下の方を読み落とすことがある）。
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_COLUMN });
     const texts: string[] = [];
     const confidences: number[] = [];
     for (const image of images) {

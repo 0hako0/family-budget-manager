@@ -25,12 +25,12 @@ function normalizeLines(text: string) {
     .filter(Boolean);
 }
 
-/** 日本語の文字のあいだに入った余分な空白（OCRでよく入る）を消す。英単語どうしの空白は残す。 */
+/** 日本語の文字の前後に入った余分な空白（OCRでよく入る）を消す。英単語どうしの空白は残す。 */
 function collapseJapaneseSpaces(line: string) {
   const japanese = "\\u3000-\\u30ff\\u3400-\\u9fff\\uff66-\\uff9f";
   return line
-    .replace(new RegExp(`([${japanese}])\\s+(?=[${japanese}0-9])`, "g"), "$1")
-    .replace(new RegExp(`([0-9])\\s+(?=[${japanese}])`, "g"), "$1")
+    .replace(new RegExp(`([${japanese}])\\s+(?=[${japanese}A-Za-z0-9])`, "g"), "$1")
+    .replace(new RegExp(`([A-Za-z0-9])\\s+(?=[${japanese}])`, "g"), "$1")
     .replace(/\s{2,}/g, " ")
     .trim();
 }
@@ -39,47 +39,86 @@ function compact(line: string) {
   return line.replace(/\s+/g, "");
 }
 
+/** 3桁区切りの記号のゆれ（OCRは「、」「，」と読むことがある）をそろえる。 */
+function normalizeSeparators(text: string) {
+  return text.replace(/[、，]/g, ",");
+}
+
 /** 行の中の金額らしい数字を、左から順に返す（3桁区切りのカンマ・ピリオドを含む）。 */
 function extractNumbers(line: string) {
   const numbers: number[] = [];
   const pattern = /\d{1,3}(?:[,.]\d{3})+|\d+/g;
   // tsconfig の target が es5 なので、イテレータは Array.from で配列にしてから回す。
-  for (const match of Array.from(compact(line).matchAll(pattern))) {
+  for (const match of Array.from(normalizeSeparators(compact(line)).matchAll(pattern))) {
     const value = Number(match[0].replace(/[,.]/g, ""));
     if (Number.isFinite(value)) numbers.push(value);
   }
   return numbers;
 }
 
-const TOTAL_KEYWORDS = ["合計", "お買上", "お買い上げ", "御買上", "総額", "総計", "ご請求", "請求額", "お支払", "支払金額"];
-const NOT_TOTAL_KEYWORDS = ["小計", "預", "釣", "消費税", "税額", "対象", "点数", "ポイント", "残高", "値引", "割引"];
+/** 「¥」（OCRでは「\」と読まれることもある）の付いた金額だけを返す。 */
+function extractYenAmounts(line: string) {
+  return Array.from(normalizeSeparators(compact(line)).matchAll(/[¥\\](\d{1,3}(?:[,.]\d{3})+|\d+)/g)).map((match) => Number(match[1].replace(/[,.]/g, "")));
+}
 
-function looksLikeTotalLine(line: string) {
+const TOTAL_KEYWORDS = ["合計", "お買上", "お買い上げ", "御買上", "総額", "総計", "ご請求", "請求額", "お支払", "支払金額"];
+/** 合計に見えても合計ではない行（小計、税の内訳、お預かり・お釣りなど）。 */
+const NOT_TOTAL_KEYWORDS = ["小計", "預", "釣", "対象", "点数", "ポイント", "残高", "値引", "割引", "%"];
+/** 支払い方法の行。合計の行が読めなかったとき、ここに書かれた金額が合計と同じことが多い。 */
+const PAYMENT_KEYWORDS = ["電子マネー", "クレジット", "カード", "現金", "PayPay", "QUICPay", "iD", "交通系", "Suica", "nanaco", "WAON", "楽天", "d払い", "au PAY", "メルペイ", "QR"];
+
+/** 税の内訳の行（「10%税合計」「内消費税等」など）。「税込合計」は合計として扱う。 */
+function isTaxBreakdownLine(text: string) {
+  return text.includes("税") && !text.includes("税込");
+}
+
+function isExcludedLine(line: string) {
   const text = compact(line);
-  return TOTAL_KEYWORDS.some((keyword) => text.includes(keyword)) && !NOT_TOTAL_KEYWORDS.some((keyword) => text.includes(keyword));
+  return NOT_TOTAL_KEYWORDS.some((keyword) => text.includes(keyword)) || isTaxBreakdownLine(text);
 }
 
 function isPlausibleAmount(value: number) {
   return Number.isInteger(value) && value > 0 && value <= MAX_AMOUNT;
 }
 
+/** 1行から金額を1つ選ぶ。「¥」付きの金額を優先し、なければ行の最後の数字（10円以上）を使う。 */
+function pickAmount(line: string) {
+  const yen = extractYenAmounts(line).filter(isPlausibleAmount);
+  if (yen.length > 0) return yen[yen.length - 1];
+  const numbers = extractNumbers(line).filter((value) => isPlausibleAmount(value) && value >= 10);
+  return numbers.length > 0 ? numbers[numbers.length - 1] : undefined;
+}
+
 export function findTotalAmount(lines: string[]): number | undefined {
-  for (let index = 0; index < lines.length; index += 1) {
-    if (!looksLikeTotalLine(lines[index])) continue;
-    const sameLine = extractNumbers(lines[index]).filter(isPlausibleAmount);
-    if (sameLine.length > 0) return sameLine[sameLine.length - 1];
+  // 1. 「合計」などの行。行の先頭が合計のものを優先する（「10%税合計」のような内訳を避けるため）。
+  const totalLines = lines
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => TOTAL_KEYWORDS.some((keyword) => compact(line).includes(keyword)) && !isExcludedLine(line))
+    .sort((a, b) => Number(TOTAL_KEYWORDS.some((k) => compact(b.line).startsWith(k))) - Number(TOTAL_KEYWORDS.some((k) => compact(a.line).startsWith(k))));
+  for (const { line, index } of totalLines) {
+    const amount = pickAmount(line);
+    if (amount !== undefined) return amount;
     // 「合計」と金額が別の行に分かれて読まれることがあるので、すぐ下の行も見る。
     const nextLine = lines[index + 1];
-    if (nextLine) {
-      const next = extractNumbers(nextLine).filter(isPlausibleAmount);
-      if (next.length > 0) return next[next.length - 1];
+    if (nextLine && !isExcludedLine(nextLine)) {
+      const next = pickAmount(nextLine);
+      if (next !== undefined) return next;
     }
   }
 
-  // 合計の行が読めなかったときは、「¥」付きの金額のうち一番大きいものを使う（預かり・お釣りの行は除く）。
+  // 2. 合計の行が読めなかったとき（大きな文字の「合計」は読み違えやすい）は、支払い方法の行の金額を使う。
+  for (const line of lines) {
+    const text = compact(line);
+    if (!PAYMENT_KEYWORDS.some((keyword) => text.includes(keyword.replace(/\s+/g, "")))) continue;
+    if (isExcludedLine(line)) continue;
+    const yen = extractYenAmounts(line).filter(isPlausibleAmount);
+    if (yen.length > 0) return yen[yen.length - 1];
+  }
+
+  // 3. それもなければ、「¥」付きの金額のうち一番大きいものを使う（預かり・お釣り・税の内訳の行は除く）。
   const yenAmounts = lines
-    .filter((line) => !NOT_TOTAL_KEYWORDS.some((keyword) => compact(line).includes(keyword)))
-    .flatMap((line) => Array.from(compact(line).matchAll(/[¥\\](\d{1,3}(?:[,.]\d{3})+|\d+)/g)).map((match) => Number(match[1].replace(/[,.]/g, ""))))
+    .filter((line) => !isExcludedLine(line))
+    .flatMap((line) => extractYenAmounts(line))
     .filter(isPlausibleAmount);
   return yenAmounts.length > 0 ? Math.max(...yenAmounts) : undefined;
 }
@@ -127,19 +166,109 @@ const LETTER = "A-Za-z\\u3040-\\u30ff\\u3400-\\u9fff\\uff66-\\uff9f";
 const EDGE_JUNK = new RegExp(`^[^${LETTER}0-9]+|[^${LETTER}0-9)）]+$`, "g");
 const LETTER_CHAR = new RegExp(`[${LETTER}]`, "g");
 
-const NOT_STORE_KEYWORDS = ["領収", "レシート", "明細", "TEL", "Tel", "tel", "電話", "℡", "〒", "登録番号", "ありがとう", "いらっしゃいませ", "毎度", "http", "www", "レジ", "担当", "No.", "NO."];
+const NOT_STORE_KEYWORDS = ["領収", "レシート", "明細", "TEL", "Tel", "tel", "電話", "℡", "〒", "登録番号", "ありがとう", "いらっしゃいませ", "毎度", "http", "www", "レジ", "担当", "No.", "NO.", "事業者"];
+
+/** よく使われるお店（チェーン）の名前と、レシートでの書かれ方。ロゴは読めなくても、文字で店名が書かれていることが多い。 */
+const KNOWN_STORES: Array<{ name: string; aliases: string[] }> = [
+  { name: "キャンドゥ", aliases: ["キャンドゥ", "CanDo"] },
+  { name: "ダイソー", aliases: ["ダイソー", "DAISO", "大創産業"] },
+  { name: "セリア", aliases: ["セリア", "Seria"] },
+  { name: "ワッツ", aliases: ["ワッツ", "Watts"] },
+  { name: "セブン-イレブン", aliases: ["セブン-イレブン", "セブンイレブン", "7-ELEVEN"] },
+  { name: "ローソン", aliases: ["ローソン", "LAWSON"] },
+  { name: "ファミリーマート", aliases: ["ファミリーマート", "FamilyMart"] },
+  { name: "ミニストップ", aliases: ["ミニストップ", "MINISTOP"] },
+  { name: "デイリーヤマザキ", aliases: ["デイリーヤマザキ"] },
+  { name: "イオン", aliases: ["イオンリテール", "イオン", "AEON"] },
+  { name: "イトーヨーカドー", aliases: ["イトーヨーカドー", "イトーヨーカ堂"] },
+  { name: "西友", aliases: ["西友", "SEIYU"] },
+  { name: "ライフ", aliases: ["ライフコーポレーション"] },
+  { name: "マルエツ", aliases: ["マルエツ"] },
+  { name: "サミット", aliases: ["サミットストア"] },
+  { name: "ヤオコー", aliases: ["ヤオコー"] },
+  { name: "オーケー", aliases: ["オーケーストア", "オーケー株式会社"] },
+  { name: "業務スーパー", aliases: ["業務スーパー"] },
+  { name: "コープ", aliases: ["生活協同組合", "コープこうべ", "コープ"] },
+  { name: "ロピア", aliases: ["ロピア"] },
+  { name: "成城石井", aliases: ["成城石井"] },
+  { name: "万代", aliases: ["万代"] },
+  { name: "平和堂", aliases: ["平和堂"] },
+  { name: "ドン・キホーテ", aliases: ["ドン・キホーテ", "ドンキホーテ", "MEGAドン"] },
+  { name: "ニトリ", aliases: ["ニトリ"] },
+  { name: "無印良品", aliases: ["無印良品", "良品計画", "MUJI"] },
+  { name: "ユニクロ", aliases: ["ユニクロ", "UNIQLO"] },
+  { name: "ツルハドラッグ", aliases: ["ツルハ"] },
+  { name: "ウエルシア", aliases: ["ウエルシア"] },
+  { name: "マツモトキヨシ", aliases: ["マツモトキヨシ", "マツキヨ"] },
+  { name: "スギ薬局", aliases: ["スギ薬局"] },
+  { name: "ココカラファイン", aliases: ["ココカラファイン"] },
+  { name: "サンドラッグ", aliases: ["サンドラッグ"] },
+  { name: "ドラッグストアコスモス", aliases: ["コスモス薬品", "ドラッグストアコスモス"] },
+  { name: "カインズ", aliases: ["カインズ", "CAINZ"] },
+  { name: "コーナン", aliases: ["コーナン"] },
+  { name: "ビックカメラ", aliases: ["ビックカメラ"] },
+  { name: "ヨドバシカメラ", aliases: ["ヨドバシ"] },
+  { name: "スターバックス", aliases: ["スターバックス", "STARBUCKS"] },
+  { name: "マクドナルド", aliases: ["マクドナルド", "McDonald"] },
+  { name: "すき家", aliases: ["すき家"] },
+  { name: "吉野家", aliases: ["吉野家"] },
+  { name: "松屋", aliases: ["松屋フーズ"] },
+  { name: "サイゼリヤ", aliases: ["サイゼリヤ"] },
+  { name: "ガスト", aliases: ["ガスト", "すかいらーく"] }
+];
+
+/** 照合用に表記ゆれをそろえる（空白・長音・中黒・ハイフンを除き、小さいカナを大きくし、英字を小文字にする）。 */
+function toMatchKey(text: string) {
+  return text
+    .normalize("NFKC")
+    .replace(/[\s\-‐‑–—ー―・･]/g, "")
+    .replace(/[ァィゥェォッャュョヮ]/g, (char) => "アイウエオツヤユヨワ"["ァィゥェォッャュョヮ".indexOf(char)])
+    .toLowerCase();
+}
+
+function findKnownStore(lines: string[]) {
+  const keys = lines.map(toMatchKey);
+  for (const store of KNOWN_STORES) {
+    if (store.aliases.some((alias) => keys.some((key) => key.includes(toMatchKey(alias))))) return store.name;
+  }
+  return undefined;
+}
+
+function cleanLine(rawLine: string) {
+  return collapseJapaneseSpaces(rawLine).replace(EDGE_JUNK, "");
+}
+
+function looksLikeStoreText(line: string) {
+  if (line.length < 2 || line.length > 30) return false;
+  if (NOT_STORE_KEYWORDS.some((keyword) => line.includes(keyword))) return false;
+  if (TOTAL_KEYWORDS.some((keyword) => compact(line).includes(keyword)) || /[¥\\]\s*\d/.test(line)) return false;
+  if (/\d{2,4}[年/.\-]\d{1,2}/.test(line)) return false;
+  const letters = line.match(LETTER_CHAR)?.length ?? 0;
+  return letters >= 2 && letters >= line.length * 0.5;
+}
+
+/** 上の方にある「〇〇店」の行（支店名）を探す。 */
+function findBranchLine(lines: string[]) {
+  for (const rawLine of lines.slice(0, 10)) {
+    const line = cleanLine(rawLine);
+    if (/店$/.test(line) && looksLikeStoreText(line)) return line;
+  }
+  return undefined;
+}
 
 export function findStoreName(lines: string[]): string | undefined {
+  const knownStore = findKnownStore(lines);
+  const branch = findBranchLine(lines);
+  if (knownStore) {
+    if (!branch) return knownStore;
+    // 支店名にチェーン名が含まれていればそのまま（「イオン品川店」）、なければ「キャンドゥ ○○店」のように並べる。
+    return toMatchKey(branch).includes(toMatchKey(knownStore)) ? branch : `${knownStore} ${branch}`;
+  }
+  if (branch) return branch;
   // お店の名前はたいてい上の方にあるので、最初の数行だけを見る。
   for (const rawLine of lines.slice(0, 6)) {
-    const line = collapseJapaneseSpaces(rawLine).replace(EDGE_JUNK, "");
-    if (line.length < 2 || line.length > 30) continue;
-    if (NOT_STORE_KEYWORDS.some((keyword) => line.includes(keyword))) continue;
-    if (TOTAL_KEYWORDS.some((keyword) => compact(line).includes(keyword)) || /[¥\\]\s*\d/.test(line)) continue;
-    if (/\d{2,4}[年/.\-]\d{1,2}/.test(line)) continue;
-    const letters = line.match(LETTER_CHAR)?.length ?? 0;
-    if (letters < 2 || letters < line.length * 0.5) continue;
-    return line;
+    const line = cleanLine(rawLine);
+    if (looksLikeStoreText(line)) return line;
   }
   return undefined;
 }

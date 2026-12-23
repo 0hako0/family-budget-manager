@@ -10,7 +10,7 @@ import { FormSubmitButton } from "@/components/FormSubmitButton";
 import { getCategoriesByKind, getCategory, getExpensePayerLabel, getExpensePaymentMethodType, getMonthScopedData, getPaymentMethodLabel } from "@/lib/budget";
 import { getTodayJSTDateString } from "@/lib/date";
 import { yen } from "@/lib/format";
-import { compressReceiptImage, removeReceiptImages, uploadReceiptImage, type CompressedReceiptImage } from "@/lib/receipt-image";
+import { compressReceiptImage, prepareReceiptForOcr, removeReceiptImages, uploadReceiptImage, type CompressedReceiptImage } from "@/lib/receipt-image";
 import { readReceiptText } from "@/lib/receipt-ocr";
 import { parseReceiptText, type ReceiptDraft } from "@/lib/receipt-parse";
 import type { BudgetData, Category, Expense, ExpenseTarget, PaymentMethodType } from "@/lib/types";
@@ -194,14 +194,14 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
     const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `photo-${Date.now()}`;
     setIsBusy(true);
     try {
-      const ocrImage = await compressReceiptImage(file, 2000, 0.9);
-      const compressed = saveReceiptImages ? await compressReceiptImage(file) : undefined;
-      if (compressed) URL.revokeObjectURL(ocrImage.previewUrl);
+      // プレビュー（と保存）用の縮小画像と、読み取り用に切り抜き・白黒化した画像を別々に作る。
+      const compressed = await compressReceiptImage(file);
+      const ocrSource = onReceiptRead ? await prepareReceiptForOcr(file) : undefined;
       setPhotos((current) => [
         ...current,
-        { id, path: "", previewUrl: (compressed ?? ocrImage).previewUrl, existingUrl: "", isExisting: false, compressed, ocrSource: ocrImage.blob }
+        { id, path: "", previewUrl: compressed.previewUrl, existingUrl: "", isExisting: false, compressed: saveReceiptImages ? compressed : undefined, ocrSource }
       ]);
-      if (saveReceiptImages && compressed) {
+      if (saveReceiptImages) {
         setStatus(`写真を追加しました（約${Math.round(compressed.size / 1024)}KB）。「保存する」を押したときに保存されます。`);
       }
     } catch (compressError) {
