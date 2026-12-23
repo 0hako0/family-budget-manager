@@ -33,6 +33,8 @@ export type ReceiptOcrResult = ReceiptReading & {
   fallbackReason?: string;
   /** Azure が返した合計金額の通貨（JPY 以外なら注意を出す）。 */
   currencyCode?: string;
+  /** 品目（値引きを含む）の金額の合計。Azure で読んだときだけ入る。 */
+  itemsTotal?: number;
 };
 
 let azureAvailable: Promise<boolean> | null = null;
@@ -76,7 +78,8 @@ async function readReceiptWithAzure(images: ReceiptOcrImages[], today: string, o
     text: body.text ?? "",
     confidence: body.confidence ?? 0,
     source: "azure",
-    currencyCode: body.currencyCode
+    currencyCode: body.currencyCode,
+    itemsTotal: body.itemsTotal
   };
 }
 

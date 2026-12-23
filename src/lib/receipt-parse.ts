@@ -23,8 +23,12 @@ export type ReceiptItem = {
   quantity?: number;
   /** 単価（円）。読めなければ undefined。 */
   unitPrice?: number;
-  /** その行の金額（円）。読めなければ undefined。 */
+  /** その行の金額（円）。値引きはマイナス。読めなければ undefined。 */
   totalPrice?: number;
+  /** 値引き・割引の行なら true。 */
+  discount?: boolean;
+  /** 値引きのとき、どの品目への値引きか（レシートで直前にあった品目の名前）。分からなければ undefined。 */
+  discountFor?: string;
 };
 
 const MAX_AMOUNT = 10_000_000;
