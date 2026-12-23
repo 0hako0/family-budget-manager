@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
@@ -10,7 +10,10 @@ import { FormSubmitButton } from "@/components/FormSubmitButton";
 import { getCategoriesByKind, getCategory, getExpensePayerLabel, getExpensePaymentMethodType, getMonthScopedData, getPaymentMethodLabel } from "@/lib/budget";
 import { getTodayJSTDateString } from "@/lib/date";
 import { yen } from "@/lib/format";
-import { compressReceiptImage, uploadReceiptImage, type CompressedReceiptImage } from "@/lib/receipt-image";
+import { compressReceiptImage, prepareReceiptOcrImages, removeReceiptImages, uploadReceiptImage, type CompressedReceiptImage, type ReceiptCrop } from "@/lib/receipt-image";
+import { ReceiptCropSheet } from "@/components/ReceiptCropSheet";
+import { readReceipt, type ReceiptOcrImages } from "@/lib/receipt-ocr";
+import type { ReceiptDraft } from "@/lib/receipt-parse";
 import type { BudgetData, Category, Expense, ExpenseTarget, PaymentMethodType } from "@/lib/types";
 import { ListSection } from "./ListSection";
 import { MetricCard } from "./MetricCard";
@@ -108,36 +111,222 @@ export function ExpenseList({ data, expenses, emptyMessage = "まだ支出があ
 
 const MAX_RECEIPT_PHOTOS = 6;
 
-/** 撮影から保存までの一連の状態を、ストレージへのアップロード結果とは切り離して管理するための単位。
- *  アップロードが失敗しても、写真のプレビューは見えるままにするため（保存だけがやり直しになる）。 */
+/** 撮影から保存までの一連の状態。新しい写真は「保存する」を押すまでアップロードしない
+ *  （途中でやめたときに、どの支出にも付いていない画像がストレージに残らないようにするため）。 */
 type ReceiptPhoto = {
   id: string;
+  /** 保存済みの写真のストレージパス。新しい写真は空。 */
   path: string;
   previewUrl: string;
   existingUrl: string;
   isExisting: boolean;
+  /** ストレージに保存する用に縮めた画像（保存がオンのときだけ）。 */
+  compressed?: CompressedReceiptImage;
+  /** 読み取り用の画像（紙の部分を切り抜いて白黒にしたもの。幅の違う2種類）。 */
+  ocrSource?: ReceiptOcrImages;
 };
 
-function ReceiptField({
-  householdGroupId,
-  saveReceiptImages,
-  existingPath,
-  existingExtraPaths
-}: {
+/** フォームの送信直前に呼ぶ。新しい写真をアップロードし、保存先パスをフォームに入れる。 */
+export type ReceiptFieldHandle = {
+  prepareSubmit: (formData: FormData) => Promise<void>;
+};
+
+type ReceiptFieldProps = {
   householdGroupId?: string;
   saveReceiptImages: boolean;
   existingPath?: string;
   existingExtraPaths?: string[];
-}) {
+  /** 渡すと、撮った写真を枠に合わせて読み取り、読み取った値を親の入力欄に下書きできる。
+   *  入れた項目・手入力のまま残した項目・読み取れなかった項目の名前を返す。 */
+  onReceiptRead?: (draft: ReceiptDraft, options: { overwrite: boolean }) => { filled: string[]; kept: string[]; missing: string[] };
+};
+
+const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function ReceiptField(
+  { householdGroupId, saveReceiptImages, existingPath, existingExtraPaths, onReceiptRead },
+  ref
+) {
   const initialPaths = useMemo(() => [...(existingPath ? [existingPath] : []), ...(existingExtraPaths ?? [])], [existingPath, existingExtraPaths]);
   const [photos, setPhotos] = useState<ReceiptPhoto[]>(
     initialPaths.map((path) => ({ id: path, path, previewUrl: "", existingUrl: "", isExisting: true }))
   );
   const [status, setStatus] = useState("");
   const [isBusy, setIsBusy] = useState(false);
-  const [compressedSize, setCompressedSize] = useState<number | null>(null);
+  const [readProgress, setReadProgress] = useState<number | null>(null);
+  const [ocrText, setOcrText] = useState("");
+  const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
+  /** 読み取りに使った白黒画像（1枚目）。読み違えの原因を調べられるように「読み取った文字を見る」に出す。 */
+  const [ocrImageUrl, setOcrImageUrl] = useState("");
+  /** 枠合わせの画面に出している、撮ったばかりの写真。 */
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
 
-  if (!saveReceiptImages) {
+  useImperativeHandle(ref, () => ({
+    async prepareSubmit(formData: FormData) {
+      const current = photosRef.current;
+      if (saveReceiptImages) {
+        const pending = current.filter((photo) => !photo.isExisting && photo.compressed);
+        if (pending.length > 0 && !householdGroupId) throw new Error("家計グループを確認できませんでした。");
+        const uploaded = new Map<string, string>();
+        try {
+          for (const photo of pending) {
+            uploaded.set(photo.id, await uploadReceiptImage(photo.compressed as CompressedReceiptImage, householdGroupId as string));
+          }
+        } catch (uploadError) {
+          // 一部だけ上がった画像は、どの支出にも付かないので消しておく。
+          await removeReceiptImages(Array.from(uploaded.values())).catch(() => undefined);
+          throw uploadError instanceof Error ? uploadError : new Error("レシート画像のアップロードに失敗しました。");
+        }
+        const paths = current.map((photo) => (photo.isExisting ? photo.path : uploaded.get(photo.id) ?? "")).filter(Boolean);
+        const compressedSize = pending.reduce((sum, photo) => sum + (photo.compressed?.size ?? 0), 0);
+        formData.set("receiptImageUrl", paths[0] ?? "");
+        formData.set("receiptExtraImageUrls", JSON.stringify(paths.slice(1)));
+        formData.set("receiptCompressedSize", compressedSize > 0 ? String(compressedSize) : "");
+      }
+    }
+  }), [householdGroupId, saveReceiptImages]);
+
+  const existingPaths = photos.filter((photo) => photo.isExisting).map((photo) => photo.path);
+  const newPhotos = photos.filter((photo) => !photo.isExisting && photo.ocrSource);
+
+  function removePhoto(id: string) {
+    setPhotos((current) => current.filter((photo) => photo.id !== id));
+    setStatus(saveReceiptImages ? "この写真を外します（保存時に反映されます）。" : "この写真を外しました。");
+  }
+
+  function handleFileSelected(file: File | undefined) {
+    setStatus("");
+    if (!file) return;
+    // 読み取る画面では、まず枠に合わせてもらう（枠の外を切り落としてから読むため）。
+    if (onReceiptRead) setPendingFile(file);
+    else void addPhoto(file);
+  }
+
+  async function addPhoto(file: File, crop?: ReceiptCrop) {
+    const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `photo-${Date.now()}`;
+    setIsBusy(true);
+    try {
+      // プレビュー（と保存）用の縮小画像と、読み取り用に切り抜き・白黒化した画像を別々に作る。
+      const compressed = await compressReceiptImage(file);
+      const ocrSource = onReceiptRead ? await prepareReceiptOcrImages(file, crop) : undefined;
+      const sourcesToRead = [
+        ...photosRef.current.filter((photo) => !photo.isExisting && photo.ocrSource).map((photo) => photo.ocrSource as ReceiptOcrImages),
+        ...(ocrSource ? [ocrSource] : [])
+      ];
+      setPhotos((current) => [
+        ...current,
+        { id, path: "", previewUrl: compressed.previewUrl, existingUrl: "", isExisting: false, compressed: saveReceiptImages ? compressed : undefined, ocrSource }
+      ]);
+      if (saveReceiptImages) {
+        setStatus(`写真を追加しました（約${Math.round(compressed.size / 1024)}KB）。「保存する」を押したときに保存されます。`);
+      }
+      setIsBusy(false);
+      // 撮ったらそのまま読み取る。手で入れた欄は上書きしない。
+      if (onReceiptRead && sourcesToRead.length > 0) await readPhotos(sourcesToRead, false);
+    } catch (compressError) {
+      setStatus(compressError instanceof Error ? compressError.message : "画像の圧縮に失敗しました。");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  /** 写真を読み取って入力欄に下書きする。overwrite が false のときは、手で入れた欄をそのまま残す。 */
+  async function readPhotos(sources: ReceiptOcrImages[], overwrite: boolean) {
+    if (!onReceiptRead || sources.length === 0) return;
+    setStatus("");
+    setReadProgress(0);
+    try {
+      const result = await readReceipt(sources, getTodayJSTDateString(), (percent) => setReadProgress(percent));
+      setOcrText(result.text.slice(0, 5000));
+      setOcrImageUrl((previous) => {
+        if (previous) URL.revokeObjectURL(previous);
+        return URL.createObjectURL(sources[0].primary);
+      });
+      setOcrConfidence(result.confidence);
+      const draft = result.draft;
+      const { filled, kept, missing } = onReceiptRead(draft, { overwrite });
+      const keptNote = kept.length > 0 ? `${kept.join("・")}は手で入れた内容のままにしました（読み取った値で直すには「もう一度読み取る」を押します）。` : "";
+      const missingNote =
+        missing.length > 0
+          ? `${missing.join("・")}は読み取れませんでした${missing.includes("日付") ? "（日付は今日のままです）" : ""}。手で直してください。`
+          : "";
+      setStatus(
+        filled.length > 0
+          ? `${filled.join("・")}を入れました。読み間違いがあるかもしれないので、確かめてから保存してください。${missingNote}${keptNote}`
+          : kept.length > 0
+            ? `${missingNote}${keptNote}`
+            : "金額や日付を読み取れませんでした。明るい場所で、レシートを枠いっぱいにまっすぐ撮り直すと読みやすくなります。"
+      );
+    } catch {
+      setStatus("読み取りに失敗しました。通信できる場所でもう一度試してください（初回は読み取り用のデータをダウンロードします）。");
+    } finally {
+      setReadProgress(null);
+    }
+  }
+
+  const canAddPhoto = photos.length < MAX_RECEIPT_PHOTOS;
+  const inputDisabled = isBusy || readProgress !== null || pendingFile !== null;
+  const fileInput = canAddPhoto && !onReceiptRead ? (
+    <label className="grid gap-1 text-xs font-bold text-ink/65">
+      {photos.length === 0 ? "レシート写真" : "＋ 続きの写真を追加（長いレシートで全体が収まらない場合）"}
+      <input
+        className="mobile-input"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        value=""
+        disabled={inputDisabled}
+        onChange={(event) => handleFileSelected(event.target.files?.[0])}
+      />
+    </label>
+  ) : null;
+
+  // 読み取る画面では、撮るボタンを大きく出す。アルバムの写真も選べるようにする。
+  const captureButtons = canAddPhoto && onReceiptRead ? (
+    <div className="grid gap-2">
+      <label
+        className={`flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-leaf px-4 text-base font-black text-white shadow-soft transition active:scale-[0.98] ${inputDisabled ? "pointer-events-none opacity-50" : ""}`}
+      >
+        <span aria-hidden="true">📷</span>
+        {photos.length === 0 ? "レシートを撮って読み取る" : "続きを撮る（長いレシート）"}
+        <input
+          className="sr-only"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          value=""
+          disabled={inputDisabled}
+          onChange={(event) => handleFileSelected(event.target.files?.[0])}
+        />
+      </label>
+      <label className={`flex min-h-10 cursor-pointer items-center justify-center rounded-2xl text-xs font-black text-leaf underline-offset-2 active:underline ${inputDisabled ? "pointer-events-none opacity-50" : ""}`}>
+        保存してある写真から選ぶ
+        <input
+          className="sr-only"
+          type="file"
+          accept="image/*"
+          value=""
+          disabled={inputDisabled}
+          onChange={(event) => handleFileSelected(event.target.files?.[0])}
+        />
+      </label>
+    </div>
+  ) : null;
+
+  const cropSheet = pendingFile ? (
+    <ReceiptCropSheet
+      file={pendingFile}
+      onCancel={() => setPendingFile(null)}
+      onConfirm={(crop) => {
+        const file = pendingFile;
+        setPendingFile(null);
+        void addPhoto(file, crop);
+      }}
+    />
+  ) : null;
+
+  // 保存もしない・読み取りもしない画面では、設定の案内だけ出す。
+  if (!saveReceiptImages && !onReceiptRead) {
     return (
       <details className="mt-3 rounded-2xl bg-cream/55 p-3">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-sm font-bold text-ink">レシート写真</summary>
@@ -146,53 +335,22 @@ function ReceiptField({
     );
   }
 
-  const uploadedPaths = photos.map((photo) => photo.path).filter(Boolean);
-
-  function removePhoto(id: string) {
-    setPhotos((current) => current.filter((photo) => photo.id !== id));
-    setStatus("この写真を外します（保存時に反映されます）。");
-  }
-
-  async function handleFileSelected(file: File | undefined) {
-    setStatus("");
-    if (!file) return;
-    if (!householdGroupId) {
-      setStatus("家計グループを確認できませんでした。");
-      return;
-    }
-
-    const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `photo-${Date.now()}`;
-    setIsBusy(true);
-    let compressed: CompressedReceiptImage;
-    try {
-      compressed = await compressReceiptImage(file);
-      setPhotos((current) => [...current, { id, path: "", previewUrl: compressed.previewUrl, existingUrl: "", isExisting: false }]);
-    } catch (compressError) {
-      setStatus(compressError instanceof Error ? compressError.message : "画像の圧縮に失敗しました。");
-      setIsBusy(false);
-      return;
-    }
-
-    try {
-      const uploadedPath = await uploadReceiptImage(compressed, householdGroupId);
-      setPhotos((current) => current.map((photo) => (photo.id === id ? { ...photo, path: uploadedPath } : photo)));
-      setCompressedSize(compressed.size);
-      setStatus(`アップロードしました（約${Math.round(compressed.size / 1024)}KB）。保存するには下のボタンを押してください。`);
-    } catch (uploadError) {
-      setStatus(uploadError instanceof Error ? uploadError.message : "画像のアップロードに失敗しました。");
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  return (
-    <details className="mt-3 rounded-2xl bg-cream/55 p-3" open={Boolean(existingPath)}>
-      <summary className="min-h-11 cursor-pointer list-none py-2 text-sm font-bold text-ink">レシート写真</summary>
+  const body = (
       <div className="grid gap-3 pt-2">
-        <input type="hidden" name="receiptImageUrl" value={uploadedPaths[0] ?? ""} />
-        <input type="hidden" name="receiptExtraImageUrls" value={JSON.stringify(uploadedPaths.slice(1))} />
-        <input type="hidden" name="receiptCompressedSize" value={compressedSize ?? ""} />
-        {photos.length > 1 ? <p className="text-xs font-bold text-ink/50">{photos.length}枚の写真をこの支出に添付します（長いレシートの続きなど）。</p> : null}
+        {saveReceiptImages ? (
+          <>
+            <input type="hidden" name="receiptImageUrl" value={existingPaths[0] ?? ""} />
+            <input type="hidden" name="receiptExtraImageUrls" value={JSON.stringify(existingPaths.slice(1))} />
+            <input type="hidden" name="receiptCompressedSize" value="" />
+          </>
+        ) : null}
+        {ocrText ? <input type="hidden" name="receiptOcrText" value={ocrText} /> : null}
+        {ocrConfidence !== null ? <input type="hidden" name="receiptConfidence" value={ocrConfidence} /> : null}
+        {photos.length > 1 ? (
+          <p className="text-xs font-bold text-ink/50">
+            {photos.length}枚の写真{saveReceiptImages ? "をこの支出に添付します" : "を読み取ります"}（長いレシートの続きなど）。
+          </p>
+        ) : null}
         {photos.map((photo, index) => (
           <div key={photo.id} className="grid gap-2 rounded-2xl bg-white p-3">
             <div className="flex items-center justify-between gap-2">
@@ -201,6 +359,7 @@ function ReceiptField({
                 type="button"
                 className="min-h-9 rounded-xl border border-warn/30 bg-red-50 px-3 text-xs font-bold text-warn transition active:scale-[0.98]"
                 onClick={() => removePhoto(photo.id)}
+                disabled={readProgress !== null}
               >
                 この写真を外す
               </button>
@@ -227,25 +386,64 @@ function ReceiptField({
             ) : null}
           </div>
         ))}
-        {photos.length < MAX_RECEIPT_PHOTOS ? (
-          <label className="grid gap-1 text-xs font-bold text-ink/65">
-            {photos.length === 0 ? "レシート写真" : "＋ 続きの写真を追加（長いレシートで全体が収まらない場合）"}
-            <input
-              className="mobile-input"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              value=""
-              onChange={(event) => handleFileSelected(event.target.files?.[0])}
-            />
-          </label>
+        {fileInput}
+        {captureButtons}
+        {onReceiptRead && newPhotos.length > 0 ? (
+          <button
+            type="button"
+            className="min-h-12 rounded-2xl border border-leaf/30 bg-emerald-50 px-4 text-sm font-black text-leaf transition active:scale-[0.98] disabled:opacity-50"
+            onClick={() => readPhotos(newPhotos.map((photo) => photo.ocrSource as ReceiptOcrImages), true)}
+            disabled={isBusy || readProgress !== null}
+          >
+            {readProgress !== null ? `読み取り中…${readProgress}%` : "もう一度読み取る（読み取った値で入れ直す）"}
+          </button>
         ) : null}
-        {isBusy ? <p className="text-xs font-bold text-ink/50">アップロード中...</p> : null}
-        {status ? <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-bold text-ink/70">{status}</p> : null}
+        {onReceiptRead && readProgress !== null ? (
+          <p className="text-xs font-bold text-ink/50">この端末の中で読み取っています。初回だけ読み取り用のデータ（数MB）をダウンロードするので、少し時間がかかります。</p>
+        ) : null}
+        {onReceiptRead && photos.length === 0 ? (
+          <p className="text-xs font-bold text-ink/50">
+            撮った後、レシートに枠を合わせると、金額・日付・お店を読み取って下の欄に入れます。
+            {saveReceiptImages ? "" : "写真は保存されません（保存するには設定の「レシート画像を保存する」をオンにします）。"}
+          </p>
+        ) : null}
+        {isBusy ? <p className="text-xs font-bold text-ink/50">写真を準備中...</p> : null}
+        {status ? <p className="rounded-2xl bg-white px-4 py-3 text-xs font-bold text-ink/70">{status}</p> : null}
+        {onReceiptRead && ocrText ? (
+          // 読み違えの原因を調べられるように、読み取った文字をそのまま見られるようにする。
+          <details className="rounded-2xl bg-white px-4 py-2">
+            <summary className="min-h-9 cursor-pointer py-2 text-xs font-bold text-ink/60">読み取った文字を見る</summary>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all pb-2 text-[11px] leading-relaxed text-ink/70">{ocrText}</pre>
+            {ocrImageUrl ? (
+              <>
+                <p className="pt-1 text-xs font-bold text-ink/60">読み取りに使った画像（1枚目）</p>
+                {/* eslint-disable-next-line @next/next/no-img-element -- blob of the black-and-white image given to the reader */}
+                <img src={ocrImageUrl} alt="読み取りに使った白黒の画像" className="mb-2 mt-1 w-full rounded-xl border border-ink/10" />
+              </>
+            ) : null}
+          </details>
+        ) : null}
       </div>
+  );
+
+  // 支出入力では、レシートから入れるのを基本にするので、たたまずに一番上に大きく出す。
+  if (onReceiptRead) {
+    return (
+      <section className="mt-3 rounded-2xl border border-leaf/20 bg-emerald-50/70 p-3" aria-label="レシートから入力">
+        <p className="text-sm font-black text-leaf">レシートから入力</p>
+        {body}
+        {cropSheet}
+      </section>
+    );
+  }
+
+  return (
+    <details className="mt-3 rounded-2xl bg-cream/55 p-3" open={Boolean(existingPath)}>
+      <summary className="min-h-11 cursor-pointer list-none py-2 text-sm font-bold text-ink">レシート写真</summary>
+      {body}
     </details>
   );
-}
+});
 
 function ExpenseEditForm({ data, expense, categories, onCancel }: { data: BudgetData; expense: Expense; categories: ReturnType<typeof getCategoriesByKind>; onCancel: () => void }) {
   const initialPaymentType = getExpensePaymentMethodType(expense);
@@ -253,10 +451,17 @@ function ExpenseEditForm({ data, expense, categories, onCancel }: { data: Budget
   const [payer, setPayer] = useState(getExpensePayerLabel(expense));
   const [paymentMethodValue, setPaymentMethodValue] = useState(`${initialPaymentType}:${expense.paymentMethodId ?? ""}`);
   const [error, setError] = useState("");
+  const receiptFieldRef = useRef<ReceiptFieldHandle>(null);
 
   return (
     <form
       action={async (formData) => {
+        try {
+          await receiptFieldRef.current?.prepareSubmit(formData);
+        } catch (uploadError) {
+          setError(uploadError instanceof Error ? uploadError.message : "レシート画像のアップロードに失敗しました。");
+          return;
+        }
         await createExpense(formData);
         onCancel();
       }}
@@ -290,6 +495,7 @@ function ExpenseEditForm({ data, expense, categories, onCancel }: { data: Budget
       <Field label="メモ"><input name="memo" defaultValue={expense.memo} className="mobile-input" placeholder="週末まとめ買い など" /></Field>
       <input type="hidden" name="receiptRetentionPolicy" value={data.settings.receiptRetentionPolicy} />
       <ReceiptField
+        ref={receiptFieldRef}
         householdGroupId={data.householdGroupId}
         saveReceiptImages={Boolean(data.settings.saveReceiptImages)}
         existingPath={expense.receiptImageUrl}
@@ -322,6 +528,14 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
   const [memo, setMemo] = useState("");
   const [error, setError] = useState("");
   const [receiptFieldKey, setReceiptFieldKey] = useState(0);
+  const receiptFieldRef = useRef<ReceiptFieldHandle>(null);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [isDateFromReceipt, setIsDateFromReceipt] = useState(false);
+  /** 直前のレシート読み取りで読めなかった欄（金額・日付・お店）。欄の下に「手で直してください」と出す。 */
+  const [receiptMissing, setReceiptMissing] = useState<string[]>([]);
+  // 自動読み取りで手入力を上書きしないよう、各欄が手で入れられたものか、レシートから入れたものかを覚えておく。
+  // 読み取りは時間がかかるので、終わった時点の最新の値を見るために ref で持つ。
+  const entryStateRef = useRef({ amount: "", location: "", isAmountFromReceipt: false, isLocationFromReceipt: false, isDateManual: false });
   const [isCategorySheetOpen, setIsCategorySheetOpen] = useState(false);
 
   const currentMonthExpenses = useMemo(() => getMonthScopedData(data).expenses, [data]);
@@ -374,6 +588,45 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
     );
   }
 
+  /** レシートの読み取り結果を入力欄に下書きする。overwrite が false なら手で入れた欄は残す。入れた項目と残した項目の名前を返す。 */
+  function applyReceiptDraft(draft: ReceiptDraft, { overwrite }: { overwrite: boolean }) {
+    const state = entryStateRef.current;
+    const filled: string[] = [];
+    const kept: string[] = [];
+    const missing: string[] = [];
+    if (!draft.amount) missing.push("金額");
+    if (!draft.date) missing.push("日付");
+    if (!draft.storeName) missing.push("お店");
+    if (draft.amount) {
+      if (overwrite || !state.amount || state.isAmountFromReceipt) {
+        setAmount(String(draft.amount));
+        state.amount = String(draft.amount);
+        state.isAmountFromReceipt = true;
+        filled.push(`金額（${yen(draft.amount)}）`);
+        setError("");
+      } else kept.push("金額");
+    }
+    if (draft.date) {
+      if (overwrite || !state.isDateManual) {
+        setDate(draft.date);
+        setIsDateFromReceipt(true);
+        state.isDateManual = false;
+        filled.push(`日付（${draft.date.replaceAll("-", "/")}）`);
+      } else kept.push("日付");
+    }
+    if (draft.storeName) {
+      if (overwrite || !state.location || state.isLocationFromReceipt) {
+        setLocation(draft.storeName);
+        state.location = draft.storeName;
+        state.isLocationFromReceipt = true;
+        filled.push(`お店（${draft.storeName}）`);
+      } else kept.push("お店");
+    }
+    setReceiptMissing(missing);
+    if (filled.some((label) => label.startsWith("日付") || label.startsWith("お店")) || missing.includes("日付") || missing.includes("お店")) setIsDetailsOpen(true);
+    return { filled, kept, missing };
+  }
+
   function validateForm() {
     if (!categoryId) {
       setError("カテゴリを選択してください");
@@ -399,10 +652,21 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
         id="expense-entry-form"
         action={async (formData) => {
           rememberQuickEntryDefaults();
+          try {
+            await receiptFieldRef.current?.prepareSubmit(formData);
+          } catch (uploadError) {
+            setError(uploadError instanceof Error ? uploadError.message : "レシート画像のアップロードに失敗しました。");
+            return;
+          }
           await createExpense(formData);
           setAmount("");
           setLocation("");
           setMemo("");
+          entryStateRef.current = { ...entryStateRef.current, amount: "", location: "", isAmountFromReceipt: false, isLocationFromReceipt: false };
+          // レシートから入れた日付だけは次の入力に持ち越さない（手で選んだ日付はこれまでどおり残す）。
+          if (isDateFromReceipt) setDate(getTodayJSTDateString());
+          setIsDateFromReceipt(false);
+          setReceiptMissing([]);
           setReceiptFieldKey((value) => value + 1);
         }}
         onSubmit={(event) => {
@@ -413,8 +677,16 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
         <input type="hidden" name="householdGroupId" value={data.householdGroupId ?? ""} />
         <input type="hidden" name="memberId" value={data.currentMemberId ?? ""} />
         <p className="text-sm font-bold text-leaf">支出入力</p>
-        <label className="mt-3 grid gap-2">
-          <span className="text-sm font-bold text-ink/65">金額</span>
+        {/* レシートから入れるのを基本にするので、読み取りを金額より上に置く。 */}
+        <ReceiptField
+          key={receiptFieldKey}
+          ref={receiptFieldRef}
+          householdGroupId={data.householdGroupId}
+          saveReceiptImages={Boolean(data.settings.saveReceiptImages)}
+          onReceiptRead={applyReceiptDraft}
+        />
+        <label className="mt-4 grid gap-2">
+          <span className="text-sm font-bold text-ink/65">金額{receiptMissing.includes("金額") ? <MissingNote /> : null}</span>
           <input
             className="min-h-16 w-full rounded-2xl border border-emerald-900/10 bg-cream/70 px-4 text-4xl font-black text-ink outline-none transition focus:border-leaf focus:bg-white focus:ring-2 focus:ring-leaf/15"
             name="amount"
@@ -422,7 +694,12 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
             inputMode="numeric"
             placeholder="0"
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => {
+              setAmount(event.target.value);
+              entryStateRef.current.amount = event.target.value;
+              entryStateRef.current.isAmountFromReceipt = false;
+              setReceiptMissing((current) => current.filter((label) => label !== "金額"));
+            }}
             aria-label="金額"
           />
         </label>
@@ -473,10 +750,23 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
           </select>
         </Field>
 
-        <details className="mt-3 rounded-2xl bg-cream/55 p-3">
+        <details className="mt-3 rounded-2xl bg-cream/55 p-3" open={isDetailsOpen} onToggle={(event) => setIsDetailsOpen(event.currentTarget.open)}>
           <summary className="min-h-11 cursor-pointer list-none py-2 text-sm font-bold text-ink">日付・支払者・支払い方法・メモ</summary>
           <div className="grid gap-3 pt-2">
-            <Field label="日付"><input className="mobile-input" name="date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+            <Field label="日付" note={receiptMissing.includes("日付") ? "レシートから読めず、今日の日付のままです" : undefined}>
+              <input
+                className="mobile-input"
+                name="date"
+                type="date"
+                value={date}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  setIsDateFromReceipt(false);
+                  entryStateRef.current.isDateManual = true;
+                  setReceiptMissing((current) => current.filter((label) => label !== "日付"));
+                }}
+              />
+            </Field>
             <Field label="支払者"><PayerSelect data={data} value={payer} onChange={setPayer} /></Field>
             <PaymentMethodFields data={data} value={paymentMethodValue} onChange={setPaymentMethodValue} />
             <Field label="対象">
@@ -484,17 +774,25 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
                 {Object.entries(targetLabels).map(([targetValue, label]) => <option key={targetValue} value={targetValue}>{label}</option>)}
               </select>
             </Field>
-            <Field label="お店・場所"><input className="mobile-input" name="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="イオン、Amazon など" /></Field>
+            <Field label="お店・場所" note={receiptMissing.includes("お店") ? "レシートから読めませんでした" : undefined}>
+              <input
+                className="mobile-input"
+                name="location"
+                value={location}
+                onChange={(event) => {
+                  setLocation(event.target.value);
+                  entryStateRef.current.location = event.target.value;
+                  entryStateRef.current.isLocationFromReceipt = false;
+                  setReceiptMissing((current) => current.filter((label) => label !== "お店"));
+                }}
+                placeholder="イオン、Amazon など"
+              />
+            </Field>
             <Field label="メモ"><input className="mobile-input" name="memo" value={memo} onChange={(event) => setMemo(event.target.value)} placeholder="週末まとめ買い など" /></Field>
           </div>
         </details>
 
         <input type="hidden" name="receiptRetentionPolicy" value={data.settings.receiptRetentionPolicy} />
-        <ReceiptField
-          key={receiptFieldKey}
-          householdGroupId={data.householdGroupId}
-          saveReceiptImages={Boolean(data.settings.saveReceiptImages)}
-        />
 
         {displayError ? <p className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-warn">{displayError}</p> : null}
         {categories.length === 0 ? <p className="mt-3 rounded-2xl bg-cream/60 px-4 py-3 text-sm font-bold text-ink/60">支出カテゴリがまだありません。この画面で新しいカテゴリを追加できます。</p> : null}
@@ -657,11 +955,17 @@ function PaymentMethodFields({ data, value, onChange }: { data: BudgetData; valu
   );
 }
 
-function Field({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
+function Field({ label, children, className = "", note }: { label: string; children: React.ReactNode; className?: string; note?: string }) {
   return (
     <label className={`grid gap-1 text-sm font-bold text-ink/65 ${className}`}>
       {label}
       {children}
+      {note ? <span className="text-xs font-black text-amber-700">{note}。確かめて直してください。</span> : null}
     </label>
   );
+}
+
+/** レシートから読めなかった欄の見出しに付ける印。 */
+function MissingNote() {
+  return <span className="ml-2 text-xs font-black text-amber-700">レシートから読めませんでした。手で入れてください。</span>;
 }
