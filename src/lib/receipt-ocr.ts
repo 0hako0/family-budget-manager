@@ -37,6 +37,8 @@ export type ReceiptOcrResult = ReceiptReading & {
   itemsTotal?: number;
   /** Azure が返した小計。 */
   subtotal?: number;
+  /** 確かめ用: Azure が返した各品目の範囲の文字。 */
+  itemSpans?: AzureReceiptResponse["itemSpans"];
 };
 
 let azureAvailable: Promise<boolean> | null = null;
@@ -82,7 +84,8 @@ async function readReceiptWithAzure(images: ReceiptOcrImages[], today: string, o
     source: "azure",
     currencyCode: body.currencyCode,
     itemsTotal: body.itemsTotal,
-    subtotal: body.subtotal
+    subtotal: body.subtotal,
+    itemSpans: body.itemSpans
   };
 }
 

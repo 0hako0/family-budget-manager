@@ -155,6 +155,8 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
   const [ocrText, setOcrText] = useState("");
   const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
   const [ocrItems, setOcrItems] = useState<ReceiptItem[]>([]);
+  /** 確かめ用: Azure が返した各品目の範囲の文字（「読み取った文字を見る」に出すだけ。保存しない）。 */
+  const [itemSpans, setItemSpans] = useState<{ name: string; start: number; end: number; text: string }[]>([]);
   const [itemsCheck, setItemsCheck] = useState<{ itemsTotal: number; amount?: number; subtotal?: number } | null>(null);
   const [readSource, setReadSource] = useState<"azure" | "device" | null>(null);
   const [azureReady, setAzureReady] = useState(false);
@@ -259,6 +261,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
       });
       setOcrConfidence(result.confidence);
       setOcrItems(result.draft.items ?? []);
+      setItemSpans(result.itemSpans ?? []);
       setItemsCheck(result.itemsTotal !== undefined ? { itemsTotal: result.itemsTotal, amount: result.draft.amount, subtotal: result.subtotal } : null);
       setReadSource(result.source);
       const draft = result.draft;
@@ -476,6 +479,18 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
           <details className="rounded-2xl bg-white px-4 py-2">
             <summary className="min-h-9 cursor-pointer py-2 text-xs font-bold text-ink/60">読み取った文字を見る</summary>
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all pb-2 text-[11px] leading-relaxed text-ink/70">{ocrText}</pre>
+            {itemSpans.length > 0 ? (
+              <>
+                <p className="pt-1 text-xs font-bold text-ink/60">確かめ用：Azureが返した品目ごとの範囲（位置・その範囲の文字）</p>
+                <ul className="max-h-64 overflow-auto pb-2 text-[11px] leading-relaxed text-ink/70">
+                  {itemSpans.map((span, index) => (
+                    <li key={`${index}-${span.start}`} className="border-b border-ink/5 py-1">
+                      <span className="font-bold">{span.name}</span>（{span.start}〜{span.end}）: {span.text}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
             {ocrImageUrl ? (
               <>
                 <p className="pt-1 text-xs font-bold text-ink/60">
