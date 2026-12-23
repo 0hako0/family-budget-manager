@@ -18,6 +18,7 @@ import { guessReceiptCategory } from "@/lib/receipt-category";
 import type { BudgetData, Category, Expense, ExpenseTarget, PaymentMethodType } from "@/lib/types";
 import { ListSection } from "./ListSection";
 import { MetricCard } from "./MetricCard";
+import { ReceiptPhotoViewer } from "./ReceiptPhotoViewer";
 
 const targetLabels: Record<ExpenseTarget, string> = {
   shared: "共有",
@@ -162,6 +163,8 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
   const [itemsCheck, setItemsCheck] = useState<{ itemsTotal: number; amount?: number; subtotal?: number } | null>(null);
   const [readSource, setReadSource] = useState<"azure" | "device" | null>(null);
   const [azureReady, setAzureReady] = useState(false);
+  /** 全画面で見ている写真（なければ null）。 */
+  const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null);
   useEffect(() => {
     if (!onReceiptRead) return;
     let active = true;
@@ -395,12 +398,21 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
                 この写真を外す
               </button>
             </div>
-            {photo.previewUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- blob preview for a freshly selected receipt image
-              <img src={photo.previewUrl} alt="レシートのプレビュー" className="max-h-56 w-full rounded-2xl object-cover" />
-            ) : photo.existingUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- signed storage URL, not an optimizable static asset
-              <img src={photo.existingUrl} alt="保存済みのレシート" className="max-h-56 w-full rounded-2xl object-cover" />
+            {photo.previewUrl || photo.existingUrl ? (
+              <button
+                type="button"
+                className="relative block w-full overflow-hidden rounded-2xl transition active:scale-[0.99]"
+                onClick={() => setViewerPhotoId(photo.id)}
+                aria-label={`${index === 0 ? "1枚目" : `${index + 1}枚目`}のレシート写真を大きく見る`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- blob preview or signed storage URL, not an optimizable static asset */}
+                <img
+                  src={photo.previewUrl || photo.existingUrl}
+                  alt={photo.previewUrl ? "レシートのプレビュー" : "保存済みのレシート"}
+                  className="max-h-56 w-full object-cover"
+                />
+                <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white">タップで大きく見る</span>
+              </button>
             ) : photo.isExisting ? (
               <button
                 type="button"
@@ -418,6 +430,15 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
           </div>
         ))}
         {fileInput}
+        {viewerPhotoId ? (() => {
+          const viewable = photos
+            .map((photo, index) => ({ id: photo.id, url: photo.previewUrl || photo.existingUrl, label: index === 0 ? "1枚目" : `${index + 1}枚目（続き）` }))
+            .filter((photo) => photo.url);
+          const startIndex = viewable.findIndex((photo) => photo.id === viewerPhotoId);
+          return startIndex < 0 ? null : (
+            <ReceiptPhotoViewer photos={viewable} startIndex={startIndex} onClose={() => setViewerPhotoId(null)} />
+          );
+        })() : null}
         {captureButtons}
         {onReceiptRead && newPhotos.length > 0 ? (
           <button
