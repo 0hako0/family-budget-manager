@@ -1,4 +1,4 @@
-import type { ReceiptItem } from "@/lib/receipt-parse";
+import { findBranchName, joinStoreAndBranch, type ReceiptItem } from "@/lib/receipt-parse";
 
 /**
  * Azure Document Intelligence（prebuilt-receipt, API 2024-11-30）の結果から、必要なところだけを取り出す。
@@ -98,7 +98,8 @@ export function mapAzureReceipts(results: AzureAnalyzeResult[]): AzureReceiptRes
     if (result.content) texts.push(result.content);
     const document = result.documents?.[0];
     const fields = document?.fields ?? {};
-    response.storeName ??= toText(fields.MerchantName);
+    // お店の欄にはチェーン名だけ（「Seria」）が入ることがあるので、読み取った文字の上の方にある「〇〇店」の行を足す。
+    response.storeName ??= joinStoreAndBranch(toText(fields.MerchantName), result.content ? findBranchName(result.content) : undefined);
     response.date ??= toDate(fields.TransactionDate);
     const total = toYen(fields.Total);
     if (total !== undefined) {

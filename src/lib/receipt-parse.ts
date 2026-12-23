@@ -335,8 +335,8 @@ function looksLikeStoreText(line: string) {
 }
 
 /** 上の方にある「〇〇店」の行（支店名）を探す。 */
-function findBranchLine(lines: string[]) {
-  for (const rawLine of lines.slice(0, 10)) {
+function findBranchLine(lines: string[], maxLines = 10) {
+  for (const rawLine of lines.slice(0, maxLines)) {
     // 「高槻阪急スクエア店 2689」のように、後ろに店番号が付くことがある。
     const line = cleanLine(rawLine).replace(/(店)\s*[0-9]{1,6}$/, "$1");
     if (/店$/.test(line) && looksLikeStoreText(line) && isMostlyJapanese(line)) return line;
@@ -351,13 +351,31 @@ function isMostlyJapanese(line: string) {
   return (text.match(JAPANESE_CHAR) ?? []).length / text.length >= 0.6;
 }
 
+/**
+ * レシートの文字全体から、上の方の「〇〇店」の行（支店名）を探す。見つからなければ undefined。
+ * Azure はお店の欄（MerchantName）にチェーン名だけ（「Seria」）を返すことがあるので、支店名を足すのに使う。
+ */
+export function findBranchName(text: string, maxLines = 15): string | undefined {
+  return findBranchLine(normalizeLines(text), maxLines);
+}
+
+/** チェーン名と支店名をつなげる。支店名にチェーン名が含まれていれば支店名だけにする（「イオン品川店」）。 */
+export function joinStoreAndBranch(store: string | undefined, branch: string | undefined): string | undefined {
+  if (!store) return branch;
+  if (!branch) return store;
+  if (toMatchKey(branch).includes(toMatchKey(store))) return branch;
+  // 「CanDo」と「キャンドゥ ○○店」のように、書き方の違う同じチェーン名が支店名に入っていれば支店名だけにする。
+  const chain = findKnownStore([store]);
+  if (chain && findKnownStore([branch]) === chain) return branch;
+  return `${store} ${branch}`;
+}
+
 export function findStoreName(lines: string[]): string | undefined {
   const knownStore = findKnownStore(lines);
   const branch = findBranchLine(lines);
   if (knownStore) {
-    if (!branch) return knownStore;
     // 支店名にチェーン名が含まれていればそのまま（「イオン品川店」）、なければ「キャンドゥ ○○店」のように並べる。
-    return toMatchKey(branch).includes(toMatchKey(knownStore)) ? branch : `${knownStore} ${branch}`;
+    return joinStoreAndBranch(knownStore, branch);
   }
   if (branch) return branch;
   // お店の名前はたいてい上の方にあるので、最初の数行だけを見る。
