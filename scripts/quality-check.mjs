@@ -232,6 +232,17 @@ check("スマホ幅: 1行で切る文字（truncate）の外側に min-w-0 が�
 const wideContent = findLines(/\bw-(?:max|screen)\b|\bmin-w-max\b/, ({ lines, index }) => !lines.slice(Math.max(0, index - 2), index).some((text) => text.includes("overflow-x-auto")));
 check("スマホ幅: 中身の幅のまま広がる要素（w-max など）は横スクロールの枠の中だけ", wideContent.length === 0, wideContent.join(", "));
 
+const receiptCleanup = read("src/app/api/cron/receipt-cleanup/route.ts");
+check(
+  "レシート写真の自動削除: CRON_SECRET必須・初期は数えるだけ・保存期間1年の家計で1年より前のレシートだけ・写真以外は消さない",
+  receiptCleanup.includes("`Bearer ${cronSecret}`") &&
+    receiptCleanup.includes('process.env.RECEIPT_CLEANUP_MODE === "delete" ? "delete" : "dry-run"') &&
+    receiptCleanup.includes('.eq("receipt_retention_policy", "1_year")') &&
+    receiptCleanup.includes('.lt("spent_on", cutoffDate)') &&
+    !/receipt_items|receipt_ocr_text|\.delete\(\)/.test(receiptCleanup) &&
+    includes("vercel.json", "/api/cron/receipt-cleanup")
+);
+
 const failed = checks.filter((item) => !item.passed);
 
 for (const item of checks) {

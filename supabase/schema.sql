@@ -25,7 +25,7 @@ create table if not exists public.household_groups (
   invite_code text unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
   icon_url text,
   save_receipt_images boolean not null default false,
-  receipt_retention_policy text not null default 'none' check (receipt_retention_policy in ('none', '30_days', '90_days', 'forever')),
+  receipt_retention_policy text not null default 'none' check (receipt_retention_policy in ('none', '30_days', '90_days', '1_year', 'forever')),
   improvement_notes text not null default '',
   home_widgets jsonb not null default '{
     "monthEnd": true,
@@ -45,7 +45,9 @@ alter table public.household_groups add column if not exists created_by uuid ref
 alter table public.household_groups add column if not exists invite_code text unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
 alter table public.household_groups add column if not exists icon_url text;
 alter table public.household_groups add column if not exists save_receipt_images boolean not null default false;
-alter table public.household_groups add column if not exists receipt_retention_policy text not null default 'none' check (receipt_retention_policy in ('none', '30_days', '90_days', 'forever'));
+alter table public.household_groups add column if not exists receipt_retention_policy text not null default 'none' check (receipt_retention_policy in ('none', '30_days', '90_days', '1_year', 'forever'));
+alter table public.household_groups drop constraint if exists household_groups_receipt_retention_policy_check;
+alter table public.household_groups add constraint household_groups_receipt_retention_policy_check check (receipt_retention_policy in ('none', '30_days', '90_days', '1_year', 'forever'));
 alter table public.household_groups add column if not exists improvement_notes text not null default '';
 alter table public.household_groups add column if not exists home_widgets jsonb not null default '{
   "monthEnd": true,

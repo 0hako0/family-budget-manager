@@ -87,8 +87,10 @@ export default async function SettingsPage({
                 <option value="none">保存しない</option>
                 <option value="30_days">30日</option>
                 <option value="90_days">90日</option>
+                <option value="1_year">1年（レシートの日付から）</option>
                 <option value="forever">期限なし</option>
               </select>
+              <span className="font-bold text-ink/50">1年にすると、レシートの日付から1年たった写真を自動で消します。品目と金額はそのまま残ります。</span>
             </label>
           </div>
           <label className="grid gap-1 text-sm font-bold text-ink/65">

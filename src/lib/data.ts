@@ -317,6 +317,7 @@ function mapPaymentMethodType(value: string): PaymentMethodType {
 function mapReceiptRetentionPolicy(value: string): ReceiptRetentionPolicy {
   if (value === "30_days") return "30_days";
   if (value === "90_days") return "90_days";
+  if (value === "1_year") return "1_year";
   if (value === "forever") return "forever";
   return "none";
 }
