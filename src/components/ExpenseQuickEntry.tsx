@@ -167,6 +167,8 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
       active = false;
     };
   }, [onReceiptRead]);
+  /** 読み取りに使った白黒画像（1枚目）。読み違えの原因を調べられるように「読み取った文字を見る」に出す。 */
+  const [ocrImageUrl, setOcrImageUrl] = useState("");
   /** 枠合わせの画面に出している、撮ったばかりの写真。 */
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const photosRef = useRef(photos);
@@ -249,6 +251,10 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
     try {
       const result = await readReceiptAuto(sources, getTodayJSTDateString(), (percent) => setReadProgress(percent));
       setOcrText(result.text.slice(0, 5000));
+      setOcrImageUrl((previous) => {
+        if (previous) URL.revokeObjectURL(previous);
+        return URL.createObjectURL(sources[0].primary);
+      });
       setOcrConfidence(result.confidence);
       setOcrItems(result.draft.items ?? []);
       setReadSource(result.source);
@@ -447,6 +453,20 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
         ) : null}
         {isBusy ? <p className="text-xs font-bold text-ink/50">写真を準備中...</p> : null}
         {status ? <p className="rounded-2xl bg-white px-4 py-3 text-xs font-bold text-ink/70">{status}</p> : null}
+        {onReceiptRead && ocrText ? (
+          // 読み違えの原因を調べられるように、読み取った文字をそのまま見られるようにする。
+          <details className="rounded-2xl bg-white px-4 py-2">
+            <summary className="min-h-9 cursor-pointer py-2 text-xs font-bold text-ink/60">読み取った文字を見る</summary>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all pb-2 text-[11px] leading-relaxed text-ink/70">{ocrText}</pre>
+            {ocrImageUrl ? (
+              <>
+                <p className="pt-1 text-xs font-bold text-ink/60">読み取りに使った画像（1枚目）</p>
+                {/* eslint-disable-next-line @next/next/no-img-element -- blob of the black-and-white image given to the reader */}
+                <img src={ocrImageUrl} alt="読み取りに使った白黒の画像" className="mb-2 mt-1 w-full rounded-xl border border-ink/10" />
+              </>
+            ) : null}
+          </details>
+        ) : null}
       </div>
   );
 
