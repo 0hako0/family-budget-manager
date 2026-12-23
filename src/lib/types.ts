@@ -1,3 +1,5 @@
+import type { ReceiptItem } from "@/lib/receipt-parse";
+
 export type CategoryKind = "expense" | "fixed_cost" | "income" | "saving";
 
 export type Category = {
@@ -123,6 +125,8 @@ export type Expense = {
   receiptConfidence?: number;
   receiptExpiresAt?: string;
   receiptCompressedSize?: number;
+  /** レシートから読み取った品目（値引きはマイナス）。ZaikoCanvas との連携を見据えて、保存したままの形で持つ。 */
+  receiptItems?: ReceiptItem[];
 };
 
 export type CommonPaymentMethod = {

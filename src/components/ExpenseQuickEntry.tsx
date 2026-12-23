@@ -87,6 +87,7 @@ export function ExpenseList({ data, expenses, emptyMessage = "まだ支出があ
                   {expense.target !== "shared" ? ` / ${targetLabels[expense.target]}` : ""}
                 </span>
                 {expense.memo ? <span className="mt-1 block truncate text-xs font-bold text-ink/50">{expense.memo}</span> : null}
+                {expense.receiptItems?.length ? <span className="mt-1 block text-xs font-bold text-leaf">品目{expense.receiptItems.length}件（タップで見られます）</span> : null}
               </span>
               <strong className="shrink-0 text-base text-ink">{yen(expense.amount)}</strong>
             </button>
@@ -554,6 +555,7 @@ function ExpenseEditForm({ data, expense, categories, onCancel }: { data: Budget
       className="mt-3 grid gap-3 rounded-2xl bg-white p-3"
     >
       <input type="hidden" name="id" value={expense.id} />
+      {expense.receiptItems?.length ? <SavedReceiptItems items={expense.receiptItems} /> : null}
       <input type="hidden" name="householdGroupId" value={data.householdGroupId ?? ""} />
       <input type="hidden" name="memberId" value={data.currentMemberId ?? ""} />
       <Field label="金額"><input name="amount" type="number" inputMode="numeric" defaultValue={expense.amount} className="mobile-input" /></Field>
@@ -1044,6 +1046,32 @@ function PaymentMethodFields({ data, value, onChange }: { data: BudgetData; valu
       <input type="hidden" name="paymentMethodId" value={normalizedMethodId ?? ""} />
       <input type="hidden" name="paidByType" value={normalizedType === "shared_wallet" ? "shared_wallet" : "member"} />
     </Field>
+  );
+}
+
+/** 保存されたレシートの品目を見るだけの一覧（編集はしない）。値引きは字下げして赤字にする。 */
+function SavedReceiptItems({ items }: { items: ReceiptItem[] }) {
+  const total = items.every((item) => item.totalPrice !== undefined) ? items.reduce((sum, item) => sum + (item.totalPrice as number), 0) : undefined;
+  return (
+    <details className="rounded-2xl bg-cream/60 px-3 py-2" open>
+      <summary className="min-h-9 cursor-pointer py-2 text-xs font-black text-ink/60">レシートの品目（{items.length}件）</summary>
+      <ul className="space-y-1 pb-2">
+        {items.map((item, index) => (
+          <li
+            key={`${index}-${item.name}`}
+            className={`flex items-baseline justify-between gap-3 text-xs font-bold ${item.discount ? "pl-3 text-rose-700/80" : "text-ink/75"}`}
+          >
+            <span className="min-w-0 break-words">
+              {item.name}
+              {item.quantity !== undefined && item.quantity !== 1 ? ` ×${item.quantity}` : ""}
+              {item.unitPrice !== undefined && item.quantity !== undefined && item.quantity !== 1 ? `（単価${item.unitPrice.toLocaleString("ja-JP")}円）` : ""}
+            </span>
+            <span className="shrink-0 tabular-nums">{item.totalPrice !== undefined ? `${item.totalPrice.toLocaleString("ja-JP")}円` : ""}</span>
+          </li>
+        ))}
+      </ul>
+      {total !== undefined ? <p className="border-t border-ink/10 pb-1 pt-2 text-xs font-bold text-ink/60">品目の合計（値引きを含む）: {total.toLocaleString("ja-JP")}円</p> : null}
+    </details>
   );
 }
 

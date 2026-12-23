@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createServerSupabaseClient } from "./supabase/server";
 import { getCurrentMonthPeriodJST, shiftMonthKey } from "./date";
+import type { ReceiptItem } from "./receipt-parse";
 import type {
   ActivePeriod,
   BudgetData,
@@ -234,7 +235,8 @@ export const getBudgetData = cache(async (): Promise<BudgetData> => {
       receiptOcrText: expense.receipt_ocr_text ? String(expense.receipt_ocr_text) : undefined,
       receiptConfidence: expense.receipt_confidence == null ? undefined : Number(expense.receipt_confidence),
       receiptExpiresAt: expense.receipt_expires_at ? String(expense.receipt_expires_at) : undefined,
-      receiptCompressedSize: expense.receipt_compressed_size == null ? undefined : Number(expense.receipt_compressed_size)
+      receiptCompressedSize: expense.receipt_compressed_size == null ? undefined : Number(expense.receipt_compressed_size),
+      receiptItems: mapReceiptItems(expense.receipt_items)
     })),
     commonPaymentMethods: (paymentMethodsResult.data ?? []).map((row: Record<string, unknown>) => ({
       id: String(row.id),
@@ -317,6 +319,29 @@ function mapReceiptRetentionPolicy(value: string): ReceiptRetentionPolicy {
   if (value === "90_days") return "90_days";
   if (value === "forever") return "forever";
   return "none";
+}
+
+/** expenses.receipt_items（jsonb）を画面で使う形にする。おかしな行は捨てる。品目がなければ undefined。 */
+function mapReceiptItems(value: unknown): ReceiptItem[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const numberOrUndefined = (input: unknown) => (typeof input === "number" && Number.isFinite(input) ? input : undefined);
+  const items = value
+    .map((entry) => {
+      const item = (entry ?? {}) as Record<string, unknown>;
+      const name = typeof item.name === "string" ? item.name.trim() : "";
+      if (!name) return null;
+      const result: ReceiptItem = {
+        name,
+        quantity: numberOrUndefined(item.quantity),
+        unitPrice: numberOrUndefined(item.unitPrice),
+        totalPrice: numberOrUndefined(item.totalPrice)
+      };
+      if (item.discount === true) result.discount = true;
+      if (typeof item.discountFor === "string" && item.discountFor) result.discountFor = item.discountFor;
+      return result;
+    })
+    .filter((item): item is ReceiptItem => item !== null);
+  return items.length > 0 ? items : undefined;
 }
 
 function mapStringArray(value: unknown): string[] | undefined {
