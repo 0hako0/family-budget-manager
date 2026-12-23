@@ -254,7 +254,8 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
       setOcrText(result.text.slice(0, 5000));
       setOcrImageUrl((previous) => {
         if (previous) URL.revokeObjectURL(previous);
-        return URL.createObjectURL(sources[0].primary);
+        // Azure にはカラーの切り抜き画像を、端末内の読み取りには白黒の画像を使うので、実際に使った方を見せる。
+        return URL.createObjectURL(result.source === "azure" ? sources[0].color : sources[0].primary);
       });
       setOcrConfidence(result.confidence);
       setOcrItems(result.draft.items ?? []);
@@ -477,9 +478,11 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all pb-2 text-[11px] leading-relaxed text-ink/70">{ocrText}</pre>
             {ocrImageUrl ? (
               <>
-                <p className="pt-1 text-xs font-bold text-ink/60">読み取りに使った画像（1枚目）</p>
-                {/* eslint-disable-next-line @next/next/no-img-element -- blob of the black-and-white image given to the reader */}
-                <img src={ocrImageUrl} alt="読み取りに使った白黒の画像" className="mb-2 mt-1 w-full rounded-xl border border-ink/10" />
+                <p className="pt-1 text-xs font-bold text-ink/60">
+                  読み取りに使った画像（1枚目・{readSource === "azure" ? "Azureに送ったカラーの画像" : "この端末で読んだ白黒の画像"}）
+                </p>
+                {/* eslint-disable-next-line @next/next/no-img-element -- blob of the image given to the reader */}
+                <img src={ocrImageUrl} alt="読み取りに使った画像" className="mb-2 mt-1 w-full rounded-xl border border-ink/10" />
               </>
             ) : null}
           </details>
