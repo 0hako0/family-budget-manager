@@ -200,6 +200,33 @@ export function findPurchaseDate(lines: string[], today: string): string | undef
       if (dateKey && isWithinRange(dateKey, today)) return dateKey;
     }
   }
+  // 「年」「月」「日」が数字や記号に読み違えられた「2026410 5108(4)13:00」「20265108101」のような行。
+  // 時刻（13:00 など）と同じ行で、20xx の後に「1文字・月・1文字・日」と並んでいるとみなして読む。
+  for (const line of lines) {
+    if (!/\d{1,2}\s*:\s*\d{2}/.test(line)) continue;
+    const beforeTime = line.split(/\d{1,2}\s*:\s*\d{2}/)[0];
+    const match = compact(beforeTime).match(/(20\d{2})(.+)/);
+    if (!match) continue;
+    const dateKey = readGarbledMonthDay(Number(match[1]), match[2], today);
+    if (dateKey) return dateKey;
+  }
+  return undefined;
+}
+
+/** 年の後ろの「?月?日」が崩れた文字列から、1文字・月（1〜2桁）・1文字・日（1〜2桁）の順に読んで、あり得る日付を返す。 */
+function readGarbledMonthDay(year: number, rest: string, today: string): string | undefined {
+  const tail = rest.slice(1);
+  for (const monthLength of [2, 1]) {
+    const monthText = tail.slice(0, monthLength);
+    if (!/^\d+$/.test(monthText)) continue;
+    const afterMonth = tail.slice(monthLength + 1);
+    for (const dayLength of [2, 1]) {
+      const dayText = afterMonth.slice(0, dayLength);
+      if (!/^\d+$/.test(dayText)) continue;
+      const dateKey = toDateKey(year, Number(monthText), Number(dayText));
+      if (dateKey && isWithinRange(dateKey, today)) return dateKey;
+    }
+  }
   return undefined;
 }
 
@@ -298,9 +325,16 @@ function findBranchLine(lines: string[]) {
   for (const rawLine of lines.slice(0, 10)) {
     // 「高槻阪急スクエア店 2689」のように、後ろに店番号が付くことがある。
     const line = cleanLine(rawLine).replace(/(店)\s*[0-9]{1,6}$/, "$1");
-    if (/店$/.test(line) && looksLikeStoreText(line)) return line;
+    if (/店$/.test(line) && looksLikeStoreText(line) && isMostlyJapanese(line)) return line;
   }
   return undefined;
+}
+
+/** 空白を除いた文字の6割以上が日本語か（「BIRR J = ア店」のように読み崩れた支店名は使わず、チェーン名だけにするため）。 */
+function isMostlyJapanese(line: string) {
+  const text = compact(line);
+  if (text.length === 0) return false;
+  return (text.match(JAPANESE_CHAR) ?? []).length / text.length >= 0.6;
 }
 
 export function findStoreName(lines: string[]): string | undefined {
