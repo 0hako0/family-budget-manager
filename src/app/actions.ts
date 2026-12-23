@@ -403,7 +403,9 @@ export async function createExpense(formData: FormData) {
     receipt_ocr_text: value(formData, "receiptOcrText") || null,
     receipt_confidence: value(formData, "receiptConfidence") ? numberValue(formData, "receiptConfidence") : null,
     receipt_compressed_size: value(formData, "receiptCompressedSize") ? numberValue(formData, "receiptCompressedSize") : null,
-    receipt_expires_at: receiptImagePath ? computeReceiptExpiry(value(formData, "receiptRetentionPolicy") || "none", new Date()) : null
+    receipt_expires_at: receiptImagePath ? computeReceiptExpiry(value(formData, "receiptRetentionPolicy") || "none", new Date()) : null,
+    // 品目はレシートを読み取ったときだけ送られてくる。送られてこない編集では今の値を消さない。
+    ...(formData.has("receiptItems") ? { receipt_items: parseReceiptItems(value(formData, "receiptItems")) } : {})
   };
   const { error } = id
     ? await supabase.from("expenses").update(payload).eq("id", id).eq("household_group_id", householdGroupId)
@@ -415,6 +417,32 @@ export async function createExpense(formData: FormData) {
     await supabase.storage.from("receipts").remove(removedReceiptPaths);
   }
   revalidateCore();
+}
+
+/** 読み取った品目（JSON）を、保存してよい形と量にそろえる。おかしな値は捨てる。 */
+function parseReceiptItems(raw: string) {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const positive = (input: unknown, max: number) =>
+      typeof input === "number" && Number.isFinite(input) && input > 0 && input < max ? input : undefined;
+    return parsed
+      .slice(0, 200)
+      .map((entry) => {
+        const item = (entry ?? {}) as Record<string, unknown>;
+        const name = typeof item.name === "string" ? item.name.trim().slice(0, 120) : "";
+        if (!name) return null;
+        return {
+          name,
+          quantity: positive(item.quantity, 10_000),
+          unitPrice: positive(item.unitPrice, 10_000_000),
+          totalPrice: positive(item.totalPrice, 10_000_000)
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+  } catch {
+    return [];
+  }
 }
 
 export async function getReceiptSignedUrl(path: string): Promise<{ url?: string; error?: string }> {

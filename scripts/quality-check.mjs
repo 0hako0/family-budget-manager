@@ -149,6 +149,22 @@ check(
     actions.includes("async function getReceiptSignedUrl") &&
     expenseEntry.includes("function ReceiptField")
 );
+check(
+  "レシートは端末内で読み取り、入力欄に下書きする",
+  includes("src/lib/receipt-ocr.ts", 'import("tesseract.js")') &&
+    includes("src/lib/receipt-parse.ts", "export function parseReceiptText") &&
+    expenseEntry.includes("onReceiptRead={applyReceiptDraft}")
+);
+check(
+  "レシート写真は保存するときだけアップロードする",
+  expenseEntry.includes("prepareSubmit") && !/handleFileSelected[\s\S]*?uploadReceiptImage[\s\S]*?async function readPhotos/.test(expenseEntry)
+);
+check(
+  "レシートは枠に合わせて切り抜いてから読み取り、入力画面の金額より上に置く",
+  includes("src/components/ReceiptCropSheet.tsx", "prepareReceiptCropPreview") &&
+    includes("src/lib/receipt-image.ts", "export async function prepareReceiptOcrImages") &&
+    expenseEntry.indexOf("onReceiptRead={applyReceiptDraft}") < expenseEntry.indexOf('aria-label="金額"')
+);
 check("共通財布は全期間の支出を読む", read("src/lib/data.ts").includes("oldSharedWalletExpenseRows"));
 check("削除は家計グループで絞る", !/from("(expenses|incomes|savings|fixed_costs|loans)").delete().eq("id", value(formData, "id"));/.test(actions));
 

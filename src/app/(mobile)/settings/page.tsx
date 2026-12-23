@@ -75,7 +75,7 @@ export default async function SettingsPage({
               <option value="income_ratio">収入比率で自動計算</option>
             </select>
           </label>
-          {/* レシート画像の保存は未実装（アップロード・失効処理がないため）。実装するまで設定を出さない。 */}
+          {/* オンにすると支出入力でレシート写真を保存できる。写真は「保存する」を押したときにだけアップロードする。 */}
           <div className="rounded-2xl bg-cream/60 p-3">
             <label className="flex min-h-11 items-center gap-2 text-sm font-bold text-ink">
               <input name="saveReceiptImages" type="checkbox" defaultChecked={data.settings.saveReceiptImages} />
