@@ -197,6 +197,41 @@ check(
     includes("src/app/login/page.tsx", "メールアドレスまたはログインID")
 );
 
+// スマホ幅（375〜390px）で横にはみ出さないかの目安チェック（コードを読むだけで、実際の表示は見ていない）
+const listTsx = (dir) =>
+  fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) return listTsx(rel);
+    return rel.endsWith(".tsx") ? [rel] : [];
+  });
+const tsxFiles = listTsx("src");
+const globalsCss = read("src/app/globals.css");
+const findLines = (pattern, keep = () => true) =>
+  tsxFiles.flatMap((file) =>
+    read(file)
+      .split("\n")
+      .map((line, index, lines) => ({ file, line, index, lines }))
+      .filter((item) => pattern.test(item.line) && keep(item))
+      .map((item) => `${item.file}:${item.index + 1}`)
+  );
+
+check(
+  "スマホ幅: 列を指定していない grid が中身の幅で画面より広がらない",
+  /\.grid\s*\{[^}]*grid-auto-columns:\s*minmax\(0,\s*1fr\)/.test(globalsCss) && /\.mobile-input\s*\{[^}]*min-w-0/.test(globalsCss)
+);
+
+const wideFixed = findLines(/\b(?:min-)?w-\[(\d+)px\]/, ({ line }) => Number(line.match(/\b(?:min-)?w-\[(\d+)px\]/)[1]) > 340);
+check("スマホ幅: 画面より広い固定幅（340pxより広い w-[...px]）を使わない", wideFixed.length === 0, wideFixed.join(", "));
+
+const nowrap = findLines(/whitespace-nowrap/, ({ file }) => !file.endsWith("ListSection.tsx"));
+check("スマホ幅: 折り返さない文字（whitespace-nowrap）を使わない（PC用の表は除く）", nowrap.length === 0, nowrap.join(", "));
+
+const unboundedTruncate = findLines(/\btruncate\b/, ({ lines, index }) => !lines.slice(Math.max(0, index - 10), index + 1).some((text) => text.includes("min-w-0")));
+check("スマホ幅: 1行で切る文字（truncate）の外側に min-w-0 がある", unboundedTruncate.length === 0, unboundedTruncate.join(", "));
+
+const wideContent = findLines(/\bw-(?:max|screen)\b|\bmin-w-max\b/, ({ lines, index }) => !lines.slice(Math.max(0, index - 2), index).some((text) => text.includes("overflow-x-auto")));
+check("スマホ幅: 中身の幅のまま広がる要素（w-max など）は横スクロールの枠の中だけ", wideContent.length === 0, wideContent.join(", "));
+
 const failed = checks.filter((item) => !item.passed);
 
 for (const item of checks) {

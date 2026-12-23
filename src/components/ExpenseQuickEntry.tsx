@@ -445,7 +445,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
                   key={`${index}-${item.name}`}
                   className={`flex items-baseline justify-between gap-3 text-xs font-bold ${item.discount ? "pl-3 text-rose-700/80" : "text-ink/75"}`}
                 >
-                  <span className="min-w-0 break-words">
+                  <span className="min-w-0 flex-1 break-words">
                     {item.name}
                     {item.quantity !== undefined && item.quantity !== 1 ? ` ×${item.quantity}` : ""}
                   </span>
