@@ -14,6 +14,7 @@ import { compressReceiptImage, prepareReceiptOcrImages, removeReceiptImages, upl
 import { ReceiptCropSheet } from "@/components/ReceiptCropSheet";
 import { isAzureReceiptAvailable, readReceiptAuto, type ReceiptOcrImages } from "@/lib/receipt-ocr";
 import type { ReceiptDraft, ReceiptItem } from "@/lib/receipt-parse";
+import { guessReceiptCategory } from "@/lib/receipt-category";
 import type { BudgetData, Category, Expense, ExpenseTarget, PaymentMethodType } from "@/lib/types";
 import { ListSection } from "./ListSection";
 import { MetricCard } from "./MetricCard";
@@ -596,7 +597,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
   const [receiptMissing, setReceiptMissing] = useState<string[]>([]);
   // 自動読み取りで手入力を上書きしないよう、各欄が手で入れられたものか、レシートから入れたものかを覚えておく。
   // 読み取りは時間がかかるので、終わった時点の最新の値を見るために ref で持つ。
-  const entryStateRef = useRef({ amount: "", location: "", isAmountFromReceipt: false, isLocationFromReceipt: false, isDateManual: false });
+  const entryStateRef = useRef({ amount: "", location: "", isAmountFromReceipt: false, isLocationFromReceipt: false, isDateManual: false, isCategoryManual: false });
   const [isCategorySheetOpen, setIsCategorySheetOpen] = useState(false);
 
   const currentMonthExpenses = useMemo(() => getMonthScopedData(data).expenses, [data]);
@@ -624,6 +625,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
   function selectCategory(category: Category) {
     setCreatedCategories((current) => (current.some((item) => item.id === category.id) ? current : [...current, category]));
     setCategoryId(category.id);
+    entryStateRef.current.isCategoryManual = true;
     setError("");
     window.localStorage.setItem(
       quickEntryStorageKey,
@@ -683,6 +685,15 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
         filled.push(`お店（${draft.storeName}）`);
       } else kept.push("お店");
     }
+    // カテゴリ: 手で選んだものは変えない。前に同じお店で選んだカテゴリか、お店・品名の言葉から推測する。
+    if (!state.isCategoryManual) {
+      const guess = guessReceiptCategory({ storeName: draft.storeName, items: draft.items, categories, pastExpenses: data.expenses });
+      const guessed = guess ? categories.find((category) => category.id === guess.categoryId) : undefined;
+      if (guess && guessed) {
+        setCategoryId(guess.categoryId);
+        filled.push(`カテゴリ（${guessed.name}${guess.reason === "same_store" ? "：前に同じお店で選んだもの" : "：お店や品名から推測"}）`);
+      }
+    }
     setReceiptMissing(missing);
     if (filled.some((label) => label.startsWith("日付") || label.startsWith("お店")) || missing.includes("日付") || missing.includes("お店")) setIsDetailsOpen(true);
     return { filled, kept, missing };
@@ -723,7 +734,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
           setAmount("");
           setLocation("");
           setMemo("");
-          entryStateRef.current = { ...entryStateRef.current, amount: "", location: "", isAmountFromReceipt: false, isLocationFromReceipt: false };
+          entryStateRef.current = { ...entryStateRef.current, amount: "", location: "", isAmountFromReceipt: false, isLocationFromReceipt: false, isCategoryManual: false };
           // レシートから入れた日付だけは次の入力に持ち越さない（手で選んだ日付はこれまでどおり残す）。
           if (isDateFromReceipt) setDate(getTodayJSTDateString());
           setIsDateFromReceipt(false);
@@ -780,6 +791,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
                     type="button"
                     onClick={() => {
                       setCategoryId(category.id);
+                      entryStateRef.current.isCategoryManual = true;
                       setError("");
                     }}
                   >
@@ -803,6 +815,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
                 return;
               }
               setCategoryId(event.target.value);
+              entryStateRef.current.isCategoryManual = true;
             }}
           >
             <option value="">選択してください</option>
