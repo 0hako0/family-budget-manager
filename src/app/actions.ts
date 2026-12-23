@@ -176,6 +176,9 @@ export async function updateHouseholdSettings(formData: FormData) {
   const groupName = value(formData, "groupName");
   const burdenRule = value(formData, "burdenRule") || "fifty_fifty";
   if (!householdGroupId || !groupName) redirect("/settings?settingsError=家計グループ名を入力してください");
+  const retentionPolicy = RECEIPT_RETENTION_POLICIES.includes(value(formData, "receiptRetentionPolicy"))
+    ? value(formData, "receiptRetentionPolicy")
+    : "none";
 
   const { error } = await supabase
     .from("household_groups")
@@ -184,9 +187,7 @@ export async function updateHouseholdSettings(formData: FormData) {
       icon_url: value(formData, "iconUrl") || null,
       burden_rule: ["fifty_fifty", "custom", "income_ratio"].includes(burdenRule) ? burdenRule : "fifty_fifty",
       save_receipt_images: checked(formData, "saveReceiptImages"),
-      receipt_retention_policy: ["none", "30_days", "90_days", "forever"].includes(value(formData, "receiptRetentionPolicy"))
-        ? value(formData, "receiptRetentionPolicy")
-        : "none",
+      receipt_retention_policy: retentionPolicy,
       improvement_notes: value(formData, "improvementNotes"),
       home_widgets: {
         monthEnd: checked(formData, "widgetMonthEnd"),
@@ -199,6 +200,7 @@ export async function updateHouseholdSettings(formData: FormData) {
     })
     .eq("id", householdGroupId);
   if (error) redirect(`/settings?settingsError=${encodeURIComponent(toJapaneseError(error.message))}`);
+  await applyReceiptRetentionToExistingPhotos(supabase, householdGroupId, retentionPolicy);
   revalidateCore();
   redirect("/settings?saved=household");
 }
@@ -336,10 +338,46 @@ export async function deleteSharedWalletTransaction(formData: FormData): Promise
 }
 
 /** レシート保存期間から失効日時を計算する。「保存しない」「期限なし」は自動失効させない。 */
-function computeReceiptExpiry(policy: string, from: Date) {
+const RECEIPT_RETENTION_POLICIES = ["none", "30_days", "90_days", "1_year", "forever"];
+
+function computeReceiptExpiry(policy: string, from: Date, spentOn?: string) {
   if (policy === "30_days") return new Date(from.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
   if (policy === "90_days") return new Date(from.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString();
+  if (policy === "1_year" && spentOn) return oneYearAfterReceiptDate(spentOn);
   return null;
+}
+
+/** レシートの日付（YYYY-MM-DD、日本時間）のちょうど1年後の0時（日本時間）。2/29 は翌年の 3/1 にする。 */
+function oneYearAfterReceiptDate(spentOn: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(spentOn);
+  if (!match) return null;
+  const date = new Date(Date.UTC(Number(match[1]) + 1, Number(match[2]) - 1, Number(match[3])));
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(date.getUTCDate()).padStart(2, "0");
+  return new Date(`${yyyy}-${mm}-${dd}T00:00:00+09:00`).toISOString();
+}
+
+/**
+ * 保存期間を「1年」か「期限なし」に変えたとき、すでに保存されている写真の期限もそれに合わせる。
+ * （30日・90日は今までどおり、保存したときに決めた期限のまま）
+ */
+async function applyReceiptRetentionToExistingPhotos(
+  supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
+  householdGroupId: string,
+  policy: string
+) {
+  if (policy !== "1_year" && policy !== "forever") return;
+  const { data } = await supabase
+    .from("expenses")
+    .select("id, spent_on")
+    .eq("household_group_id", householdGroupId)
+    // 続きの写真（2枚目以降）は1枚目があるときだけ保存されるので、1枚目の有無で見ればよい。
+    .not("receipt_image_url", "is", null);
+  for (const row of data ?? []) {
+    const expiresAt = policy === "1_year" ? oneYearAfterReceiptDate(String(row.spent_on)) : null;
+    await supabase.from("expenses").update({ receipt_expires_at: expiresAt }).eq("id", row.id).eq("household_group_id", householdGroupId);
+  }
 }
 
 /** 長いレシートの続き写真など、レシート画像のストレージパスの配列（JSON文字列）を検証つきで解析する。 */
@@ -403,7 +441,9 @@ export async function createExpense(formData: FormData) {
     receipt_ocr_text: value(formData, "receiptOcrText") || null,
     receipt_confidence: value(formData, "receiptConfidence") ? numberValue(formData, "receiptConfidence") : null,
     receipt_compressed_size: value(formData, "receiptCompressedSize") ? numberValue(formData, "receiptCompressedSize") : null,
-    receipt_expires_at: receiptImagePath ? computeReceiptExpiry(value(formData, "receiptRetentionPolicy") || "none", new Date()) : null,
+    receipt_expires_at: receiptImagePath
+      ? computeReceiptExpiry(value(formData, "receiptRetentionPolicy") || "none", new Date(), value(formData, "date") || getTodayJSTDateString())
+      : null,
     // 品目はレシートを読み取ったときだけ送られてくる。送られてこない編集では今の値を消さない。
     ...(formData.has("receiptItems") ? { receipt_items: parseReceiptItems(value(formData, "receiptItems")) } : {})
   };
