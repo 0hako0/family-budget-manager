@@ -112,6 +112,12 @@ async function analyzeOne(config: { endpoint: string; key: string }, file: File)
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
       const poll = await fetch(operationLocation, { headers: { "Ocp-Apim-Subscription-Key": config.key }, cache: "no-store" });
+      // 無料プランは1秒に1件までなので、結果の確認が回数制限にかかったら少し待って確かめ直す。
+      if (poll.status === 429) {
+        const retryAfter = Number(poll.headers.get("retry-after"));
+        await new Promise((resolve) => setTimeout(resolve, Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 5) * 1000 : 2000));
+        continue;
+      }
       if (!poll.ok) throw new AzureError(poll.status);
       const body = (await poll.json()) as { status?: string; analyzeResult?: AzureAnalyzeResult };
       if (body.status === "succeeded") return body.analyzeResult ?? {};
