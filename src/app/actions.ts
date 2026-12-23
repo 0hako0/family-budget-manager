@@ -432,11 +432,19 @@ function parseReceiptItems(raw: string) {
         const item = (entry ?? {}) as Record<string, unknown>;
         const name = typeof item.name === "string" ? item.name.trim().slice(0, 120) : "";
         if (!name) return null;
+        // 値引きの行は金額がマイナス。
+        const isDiscount = item.discount === true;
+        const totalPrice =
+          isDiscount && typeof item.totalPrice === "number" && Number.isFinite(item.totalPrice) && item.totalPrice < 0 && item.totalPrice > -10_000_000
+            ? item.totalPrice
+            : positive(item.totalPrice, 10_000_000);
         return {
           name,
-          quantity: positive(item.quantity, 10_000),
-          unitPrice: positive(item.unitPrice, 10_000_000),
-          totalPrice: positive(item.totalPrice, 10_000_000)
+          quantity: isDiscount ? undefined : positive(item.quantity, 10_000),
+          unitPrice: isDiscount ? undefined : positive(item.unitPrice, 10_000_000),
+          totalPrice,
+          ...(isDiscount ? { discount: true } : {}),
+          ...(isDiscount && typeof item.discountFor === "string" && item.discountFor.trim() ? { discountFor: item.discountFor.trim().slice(0, 120) } : {})
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);

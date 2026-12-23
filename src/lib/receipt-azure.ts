@@ -18,6 +18,8 @@ type AzureField = {
   valueCurrency?: { amount?: number; currencyCode?: string; currencySymbol?: string };
   valueArray?: AzureField[];
   valueObject?: Record<string, AzureField | undefined>;
+  /** 読み取った全文（content）の中での位置。 */
+  spans?: { offset: number; length: number }[];
 };
 
 export type AzureAnalyzeResult = {
@@ -36,6 +38,10 @@ export type AzureReceiptResponse = {
   confidence: number;
   /** 合計金額の通貨（返ってきた場合のみ）。日本のレシートで JPY が返るかは未確認なので、表示して確かめられるようにする。 */
   currencyCode?: string;
+  /** 品目（値引きを含む）の金額の合計。金額の読めない品目が1つでもあれば undefined。 */
+  itemsTotal?: number;
+  /** 小計（税抜きの値段で書かれたレシートでは、品目の合計はこれと合う）。 */
+  subtotal?: number;
 };
 
 const MAX_AMOUNT = 10_000_000;
@@ -70,21 +76,104 @@ function toDate(field: AzureField | undefined): string | undefined {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
 }
 
-function toItems(field: AzureField | undefined): ReceiptItem[] {
-  const items: ReceiptItem[] = [];
+type PositionedItem = ReceiptItem & { end?: number };
+
+function toItems(field: AzureField | undefined): PositionedItem[] {
+  const items: PositionedItem[] = [];
   for (const entry of field?.valueArray ?? []) {
     const object = entry.valueObject ?? {};
     // 2022-06-30 以降は Description。古い名前（Name）も念のため見る。
     const name = toText(object.Description ?? object.Name);
     if (!name) continue;
+    const totalPrice = toYen(object.TotalPrice);
+    const span = entry.spans?.[entry.spans.length - 1];
+    // Azure が値引きの行を品目として返したときは、金額をマイナスにそろえる。
+    const isDiscount = DISCOUNT_WORD.test(name.normalize("NFKC"));
     items.push({
       name,
-      quantity: toQuantity(object.Quantity),
-      unitPrice: toYen(object.Price),
-      totalPrice: toYen(object.TotalPrice)
+      quantity: isDiscount ? undefined : toQuantity(object.Quantity),
+      unitPrice: isDiscount ? undefined : toYen(object.Price),
+      totalPrice: isDiscount && totalPrice !== undefined ? -totalPrice : totalPrice,
+      ...(isDiscount ? { discount: true } : {}),
+      end: span ? span.offset + span.length : undefined
     });
   }
   return items.slice(0, 200);
+}
+
+const DISCOUNT_WORD = /値引|割引|値下|ネビキ|ﾈﾋﾞｷ|クーポン/;
+// 「値引計」「割引合計」「割引対象」など、まとめや説明の行は1件ずつの値引きではないので拾わない。
+const DISCOUNT_SUMMARY_WORD = /計|対象|率|額合|累計/;
+const MINUS_AMOUNT = /(?:^|\s)[-−‐ー▲△]\s*[¥\\]?\s*([0-9][0-9,]*)\s*$|[¥\\]?\s*([0-9][0-9,]*)\s*[-−]\s*$/;
+
+type DiscountLine = { name: string; amount: number; offset: number; grouped: boolean };
+
+/**
+ * 読み取った全文から「値引 -120」のような行を探す。金額は同じ行か、すぐ後の2行までにあるものを使う
+ * （Azure の全文では、品名と金額が別の行に分かれることがあるため）。
+ * 返す offset は、その行が全文のどこにあるか（すぐ上の品目につなげるのに使う）。
+ */
+function findDiscountLines(content: string): DiscountLine[] {
+  const found: DiscountLine[] = [];
+  const lines: { text: string; offset: number }[] = [];
+  let offset = 0;
+  for (const raw of content.split("\n")) {
+    lines.push({ text: raw.normalize("NFKC").trim(), offset });
+    offset += raw.length + 1;
+  }
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!DISCOUNT_WORD.test(line.text) || DISCOUNT_SUMMARY_WORD.test(line.text)) continue;
+    // 「**** まとめ値引き ****」の見出しの下に「A豚2P980円 ( 2個) -16」のような行が続くことがあるので、4行先まで見る。
+    const details: string[] = [];
+    for (let look = index; look <= Math.min(index + 4, lines.length - 1); look += 1) {
+      // 次の行がまた別の値引きや小計・合計なら、そこから先の金額は使わない。
+      if (look > index && (DISCOUNT_WORD.test(lines[look].text) || /小計|合計|税/.test(lines[look].text))) break;
+      if (look > index) details.push(lines[look].text.replace(MINUS_AMOUNT, "").trim());
+      const match = lines[look].text.match(MINUS_AMOUNT);
+      const digits = match?.[1] ?? match?.[2];
+      if (!digits) continue;
+      const amount = Number(digits.replace(/,/g, ""));
+      if (Number.isFinite(amount) && amount > 0 && amount < MAX_AMOUNT) {
+        const heading = line.text.replace(MINUS_AMOUNT, "").replace(/[*＊◆◇=＝]+/g, " ");
+        const label = [heading, ...details].join(" ").replace(/\(\s+/g, "(").replace(/\s+/g, " ").trim();
+        // 「**** まとめ値引き ****」の見出しの下の値引きは、どの商品のものか並び順だけでは決めない（商品にはつなげない）。
+        const grouped = /まとめ|[*＊]{2,}/.test(line.text);
+        found.push({ name: (label || "値引").slice(0, 60), amount, offset: line.offset, grouped });
+      }
+      break;
+    }
+  }
+  return found.slice(0, 50);
+}
+
+/** 値引きの行を、全文の中での並び順どおりに品目の間に入れる。位置が分からなければ最後に足す。 */
+function addDiscounts(items: PositionedItem[], content: string | undefined): ReceiptItem[] {
+  const hasDiscountItem = items.some((item) => item.discount);
+  const discounts = content && !hasDiscountItem ? findDiscountLines(content) : [];
+  const result: ReceiptItem[] = [];
+  const positioned = items.every((item) => item.end !== undefined);
+  let next = 0;
+  for (const item of items) {
+    while (positioned && next < discounts.length && discounts[next].offset < (item.end as number)) {
+      result.push(toDiscountItem(discounts[next], result[result.length - 1]));
+      next += 1;
+    }
+    const { end: _end, ...rest } = item;
+    result.push(rest);
+  }
+  for (; next < discounts.length; next += 1) result.push(toDiscountItem(discounts[next], positioned ? result[result.length - 1] : undefined));
+  return result;
+}
+
+/** 値引きの品目を作る。商品のすぐ下の普通の値引きだけ、その商品の名前を discountFor に入れる。 */
+function toDiscountItem(discount: DiscountLine, previous: ReceiptItem | undefined): ReceiptItem {
+  return {
+    name: discount.name,
+    totalPrice: -discount.amount,
+    discount: true,
+    ...(previous && !previous.discount && !discount.grouped ? { discountFor: previous.name } : {})
+  };
 }
 
 /**
@@ -101,6 +190,7 @@ export function mapAzureReceipts(results: AzureAnalyzeResult[]): AzureReceiptRes
     // お店の欄にはチェーン名だけ（「Seria」）が入ることがあるので、読み取った文字の上の方にある「〇〇店」の行を足す。
     response.storeName ??= joinStoreAndBranch(toText(fields.MerchantName), result.content ? findBranchName(result.content) : undefined);
     response.date ??= toDate(fields.TransactionDate);
+    response.subtotal = toYen(fields.Subtotal) ?? response.subtotal;
     const total = toYen(fields.Total);
     if (total !== undefined) {
       response.amount = total;
@@ -110,8 +200,11 @@ export function mapAzureReceipts(results: AzureAnalyzeResult[]): AzureReceiptRes
     } else if (response.amount === undefined && document?.confidence !== undefined) {
       response.confidence = Math.round(document.confidence * 100);
     }
-    response.items.push(...toItems(fields.Items));
+    response.items.push(...addDiscounts(toItems(fields.Items), result.content));
   }
   response.text = texts.join("\n").slice(0, 5000);
+  if (response.items.length > 0 && response.items.every((item) => item.totalPrice !== undefined)) {
+    response.itemsTotal = response.items.reduce((sum, item) => sum + (item.totalPrice as number), 0);
+  }
   return response;
 }

@@ -155,6 +155,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
   const [ocrText, setOcrText] = useState("");
   const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
   const [ocrItems, setOcrItems] = useState<ReceiptItem[]>([]);
+  const [itemsCheck, setItemsCheck] = useState<{ itemsTotal: number; amount?: number; subtotal?: number } | null>(null);
   const [readSource, setReadSource] = useState<"azure" | "device" | null>(null);
   const [azureReady, setAzureReady] = useState(false);
   useEffect(() => {
@@ -257,6 +258,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
       });
       setOcrConfidence(result.confidence);
       setOcrItems(result.draft.items ?? []);
+      setItemsCheck(result.itemsTotal !== undefined ? { itemsTotal: result.itemsTotal, amount: result.draft.amount, subtotal: result.subtotal } : null);
       setReadSource(result.source);
       const draft = result.draft;
       const { filled, kept, missing } = onReceiptRead(draft, { overwrite });
@@ -433,7 +435,10 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
             <p className="text-xs font-black text-ink/60">読み取った品目（{ocrItems.length}件・保存時に一緒に記録します）</p>
             <ul className="mt-2 space-y-1">
               {ocrItems.map((item, index) => (
-                <li key={`${index}-${item.name}`} className="flex items-baseline justify-between gap-3 text-xs font-bold text-ink/75">
+                <li
+                  key={`${index}-${item.name}`}
+                  className={`flex items-baseline justify-between gap-3 text-xs font-bold ${item.discount ? "pl-3 text-rose-700/80" : "text-ink/75"}`}
+                >
                   <span className="min-w-0 break-words">
                     {item.name}
                     {item.quantity !== undefined && item.quantity !== 1 ? ` ×${item.quantity}` : ""}
@@ -442,6 +447,18 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
                 </li>
               ))}
             </ul>
+            {itemsCheck ? (
+              <p className="mt-2 border-t border-ink/10 pt-2 text-xs font-bold text-ink/60">
+                品目の合計（値引きを含む）は{itemsCheck.itemsTotal.toLocaleString("ja-JP")}円
+                {itemsCheck.amount === undefined
+                  ? "です。"
+                  : itemsCheck.itemsTotal === itemsCheck.amount
+                    ? "で、レシートの合計と一致しました。"
+                    : itemsCheck.itemsTotal === itemsCheck.subtotal
+                      ? `で、税抜きの小計と一致しました（合計${itemsCheck.amount.toLocaleString("ja-JP")}円との差は税です）。`
+                      : `で、レシートの合計（${itemsCheck.amount.toLocaleString("ja-JP")}円）と${Math.abs(itemsCheck.amount - itemsCheck.itemsTotal).toLocaleString("ja-JP")}円違います（税抜きの値段で書かれたレシートや、読み落とした行があると違いが出ます）。`}
+              </p>
+            ) : null}
           </div>
         ) : null}
         {onReceiptRead && photos.length === 0 ? (
