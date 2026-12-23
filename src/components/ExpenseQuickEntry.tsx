@@ -11,8 +11,8 @@ import { getCategoriesByKind, getCategory, getExpensePayerLabel, getExpensePayme
 import { getTodayJSTDateString } from "@/lib/date";
 import { yen } from "@/lib/format";
 import { compressReceiptImage, prepareReceiptForOcr, removeReceiptImages, uploadReceiptImage, type CompressedReceiptImage } from "@/lib/receipt-image";
-import { readReceiptText } from "@/lib/receipt-ocr";
-import { parseReceiptText, type ReceiptDraft } from "@/lib/receipt-parse";
+import { readReceipt, type ReceiptOcrImages } from "@/lib/receipt-ocr";
+import type { ReceiptDraft } from "@/lib/receipt-parse";
 import type { BudgetData, Category, Expense, ExpenseTarget, PaymentMethodType } from "@/lib/types";
 import { ListSection } from "./ListSection";
 import { MetricCard } from "./MetricCard";
@@ -121,8 +121,8 @@ type ReceiptPhoto = {
   isExisting: boolean;
   /** ストレージに保存する用に縮めた画像（保存がオンのときだけ）。 */
   compressed?: CompressedReceiptImage;
-  /** 読み取り用の画像（文字が潰れないよう、保存用より大きめに縮める）。 */
-  ocrSource?: Blob;
+  /** 読み取り用の画像（紙の部分を切り抜いて白黒にしたもの。幅の違う2種類）。 */
+  ocrSource?: ReceiptOcrImages;
 };
 
 /** フォームの送信直前に呼ぶ。新しい写真をアップロードし、保存先パスをフォームに入れる。 */
@@ -196,9 +196,9 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
     try {
       // プレビュー（と保存）用の縮小画像と、読み取り用に切り抜き・白黒化した画像を別々に作る。
       const compressed = await compressReceiptImage(file);
-      const ocrSource = onReceiptRead ? await prepareReceiptForOcr(file) : undefined;
+      const ocrSource = onReceiptRead ? { primary: await prepareReceiptForOcr(file, 1400), alternate: await prepareReceiptForOcr(file, 1000) } : undefined;
       const sourcesToRead = [
-        ...photosRef.current.filter((photo) => !photo.isExisting && photo.ocrSource).map((photo) => photo.ocrSource as Blob),
+        ...photosRef.current.filter((photo) => !photo.isExisting && photo.ocrSource).map((photo) => photo.ocrSource as ReceiptOcrImages),
         ...(ocrSource ? [ocrSource] : [])
       ];
       setPhotos((current) => [
@@ -219,15 +219,15 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
   }
 
   /** 写真を読み取って入力欄に下書きする。overwrite が false のときは、手で入れた欄をそのまま残す。 */
-  async function readPhotos(sources: Blob[], overwrite: boolean) {
+  async function readPhotos(sources: ReceiptOcrImages[], overwrite: boolean) {
     if (!onReceiptRead || sources.length === 0) return;
     setStatus("");
     setReadProgress(0);
     try {
-      const result = await readReceiptText(sources, (percent) => setReadProgress(percent));
+      const result = await readReceipt(sources, getTodayJSTDateString(), (percent) => setReadProgress(percent));
       setOcrText(result.text.slice(0, 5000));
       setOcrConfidence(result.confidence);
-      const draft = parseReceiptText(result.text, getTodayJSTDateString());
+      const draft = result.draft;
       const { filled, kept } = onReceiptRead(draft, { overwrite });
       const keptNote = kept.length > 0 ? `${kept.join("・")}は手で入れた内容のままにしました（読み取った値で直すには「もう一度読み取る」を押します）。` : "";
       setStatus(
@@ -333,7 +333,7 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
           <button
             type="button"
             className="min-h-12 rounded-2xl border border-leaf/30 bg-emerald-50 px-4 text-sm font-black text-leaf transition active:scale-[0.98] disabled:opacity-50"
-            onClick={() => readPhotos(newPhotos.map((photo) => photo.ocrSource as Blob), true)}
+            onClick={() => readPhotos(newPhotos.map((photo) => photo.ocrSource as ReceiptOcrImages), true)}
             disabled={isBusy || readProgress !== null}
           >
             {readProgress !== null ? `読み取り中…${readProgress}%` : "もう一度読み取る（読み取った値で入れ直す）"}

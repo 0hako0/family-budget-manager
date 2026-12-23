@@ -36,9 +36,10 @@ export async function compressReceiptImage(file: File, maxLongEdge = 1280, quali
  * 読み取り（OCR）用にレシート写真を整える。
  * 1. 長辺2000pxに縮める（向きはブラウザが写真の向き情報に合わせて描く）
  * 2. 白っぽい紙の部分だけを切り抜く（机などの背景の模様を文字と読み違えないため）
- * 3. 幅1400pxに拡大し、白黒（大津の二値化）にする
+ * 3. 指定の幅（既定1400px）にそろえ、白黒（大津の二値化）にする
+ *    大きな太字（「合計」など）は幅を小さめにした方が読みやすいので、読み直し用に別の幅でも作る。
  */
-export async function prepareReceiptForOcr(file: File): Promise<Blob> {
+export async function prepareReceiptForOcr(file: File, targetWidth = 1400): Promise<Blob> {
   const imageUrl = URL.createObjectURL(file);
   try {
     const image = await loadImage(imageUrl);
@@ -54,7 +55,7 @@ export async function prepareReceiptForOcr(file: File): Promise<Blob> {
     const pixels = sourceContext.getImageData(0, 0, width, height).data;
 
     const box = findPaperBox(pixels, width, height);
-    const targetScale = Math.min(1400 / box.width, 8000 / box.height);
+    const targetScale = Math.min(targetWidth / box.width, 8000 / box.height);
     const outWidth = Math.max(1, Math.round(box.width * targetScale));
     const outHeight = Math.max(1, Math.round(box.height * targetScale));
     const output = document.createElement("canvas");

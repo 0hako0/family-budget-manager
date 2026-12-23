@@ -41,7 +41,8 @@ function compact(line: string) {
 
 /** 3桁区切りの記号のゆれ（OCRは「、」「，」と読むことがある）をそろえる。 */
 function normalizeSeparators(text: string) {
-  return text.replace(/[、，]/g, ",");
+  // 大きな文字の金額は「¥2.,790」のように区切りが2つ続けて読まれることがあるので、1つにまとめる。
+  return text.replace(/[、，]/g, ",").replace(/(\d)[,.]{2,}(?=\d)/g, "$1,");
 }
 
 /** 行の中の金額らしい数字を、左から順に返す（3桁区切りのカンマ・ピリオドを含む）。 */
@@ -81,15 +82,17 @@ function isPlausibleAmount(value: number) {
   return Number.isInteger(value) && value > 0 && value <= MAX_AMOUNT;
 }
 
-/** 1行から金額を1つ選ぶ。「¥」付きの金額を優先し、なければ行の最後の数字（10円以上）を使う。 */
+/** 1行から金額を1つ選ぶ。「¥」付きの金額を優先し、なければ行の最後の数字（10円以上）を使う。
+ *  「¥3.41了」のように読み崩れた一桁は合計とみなさない。 */
 function pickAmount(line: string) {
-  const yen = extractYenAmounts(line).filter(isPlausibleAmount);
+  const yen = extractYenAmounts(line).filter((value) => isPlausibleAmount(value) && value >= 10);
   if (yen.length > 0) return yen[yen.length - 1];
   const numbers = extractNumbers(line).filter((value) => isPlausibleAmount(value) && value >= 10);
   return numbers.length > 0 ? numbers[numbers.length - 1] : undefined;
 }
 
-export function findTotalAmount(lines: string[]): number | undefined {
+/** 合計金額と、その見つけ方（1: 合計の行、2: 支払い方法の行、3: ¥付きの一番大きい金額）。数字が小さいほど確か。 */
+export function findTotalAmountDetailed(lines: string[]): { amount?: number; level?: 1 | 2 | 3 } {
   // 1. 「合計」などの行。行の先頭が合計のものを優先する（「10%税合計」のような内訳を避けるため）。
   const totalLines = lines
     .map((line, index) => ({ line, index }))
@@ -97,12 +100,12 @@ export function findTotalAmount(lines: string[]): number | undefined {
     .sort((a, b) => Number(TOTAL_KEYWORDS.some((k) => compact(b.line).startsWith(k))) - Number(TOTAL_KEYWORDS.some((k) => compact(a.line).startsWith(k))));
   for (const { line, index } of totalLines) {
     const amount = pickAmount(line);
-    if (amount !== undefined) return amount;
+    if (amount !== undefined) return { amount, level: 1 };
     // 「合計」と金額が別の行に分かれて読まれることがあるので、すぐ下の行も見る。
     const nextLine = lines[index + 1];
     if (nextLine && !isExcludedLine(nextLine)) {
       const next = pickAmount(nextLine);
-      if (next !== undefined) return next;
+      if (next !== undefined) return { amount: next, level: 1 };
     }
   }
 
@@ -111,8 +114,12 @@ export function findTotalAmount(lines: string[]): number | undefined {
     const text = compact(line);
     if (!PAYMENT_KEYWORDS.some((keyword) => text.includes(keyword.replace(/\s+/g, "")))) continue;
     if (isExcludedLine(line)) continue;
-    const yen = extractYenAmounts(line).filter(isPlausibleAmount);
-    if (yen.length > 0) return yen[yen.length - 1];
+    const yen = extractYenAmounts(line).filter((value) => isPlausibleAmount(value) && value >= 10);
+    if (yen.length > 0) return { amount: yen[yen.length - 1], level: 2 };
+    // 「¥」が読めなくても、「3,417」のように3桁区切りがはっきりある金額なら使う。
+    const separated = Array.from(normalizeSeparators(compact(line)).matchAll(/\d{1,3}(?:[,.]\d{3})+/g)).map((match) => Number(match[0].replace(/[,.]/g, "")));
+    const plausible = separated.filter(isPlausibleAmount);
+    if (plausible.length > 0) return { amount: plausible[plausible.length - 1], level: 2 };
   }
 
   // 3. それもなければ、「¥」付きの金額のうち一番大きいものを使う（預かり・お釣り・税の内訳の行は除く）。
@@ -120,7 +127,11 @@ export function findTotalAmount(lines: string[]): number | undefined {
     .filter((line) => !isExcludedLine(line))
     .flatMap((line) => extractYenAmounts(line))
     .filter(isPlausibleAmount);
-  return yenAmounts.length > 0 ? Math.max(...yenAmounts) : undefined;
+  return yenAmounts.length > 0 ? { amount: Math.max(...yenAmounts), level: 3 } : {};
+}
+
+export function findTotalAmount(lines: string[]): number | undefined {
+  return findTotalAmountDetailed(lines).amount;
 }
 
 function pad2(value: number) {
@@ -158,13 +169,25 @@ export function findPurchaseDate(lines: string[], today: string): string | undef
       if (dateKey && isWithinRange(dateKey, today)) return dateKey;
     }
   }
+  // 年が読み崩れた「□6年12月01日」は、月日だけを使い、今日より後にならない一番近い年を当てる。
+  const [todayYear] = today.split("-").map(Number);
+  for (const line of lines) {
+    const match = line.match(/年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+    if (!match) continue;
+    for (const year of [todayYear, todayYear - 1]) {
+      const dateKey = toDateKey(year, Number(match[1]), Number(match[2]));
+      if (dateKey && isWithinRange(dateKey, today)) return dateKey;
+    }
+  }
   return undefined;
 }
 
 // 正規表現の u フラグ（\p{L}）は target es5 では使えないので、文字の範囲を直接書く。
 const LETTER = "A-Za-z\\u3040-\\u30ff\\u3400-\\u9fff\\uff66-\\uff9f";
-const EDGE_JUNK = new RegExp(`^[^${LETTER}0-9]+|[^${LETTER}0-9)）]+$`, "g");
+// 行頭の記号や数字（「88 cate soto」の「88」など）と、行末の記号を取り除く。
+const EDGE_JUNK = new RegExp(`^[^${LETTER}]+|[^${LETTER}0-9)）]+$`, "g");
 const LETTER_CHAR = new RegExp(`[${LETTER}]`, "g");
+const JAPANESE_CHAR = /[\u3040-\u30ff\u3400-\u9fff]/g;
 
 const NOT_STORE_KEYWORDS = ["領収", "レシート", "明細", "TEL", "Tel", "tel", "電話", "℡", "〒", "登録番号", "ありがとう", "いらっしゃいませ", "毎度", "http", "www", "レジ", "担当", "No.", "NO.", "事業者"];
 
@@ -244,13 +267,16 @@ function looksLikeStoreText(line: string) {
   if (TOTAL_KEYWORDS.some((keyword) => compact(line).includes(keyword)) || /[¥\\]\s*\d/.test(line)) return false;
   if (/\d{2,4}[年/.\-]\d{1,2}/.test(line)) return false;
   const letters = line.match(LETTER_CHAR)?.length ?? 0;
-  return letters >= 2 && letters >= line.length * 0.5;
+  // 2文字だけの英字（「ER」など）はロゴの読み崩れが多いので、日本語を含まない限り3文字以上を求める。
+  const hasJapanese = (line.match(JAPANESE_CHAR) ?? []).length > 0;
+  return letters >= (hasJapanese ? 2 : 3) && letters >= line.length * 0.5;
 }
 
 /** 上の方にある「〇〇店」の行（支店名）を探す。 */
 function findBranchLine(lines: string[]) {
   for (const rawLine of lines.slice(0, 10)) {
-    const line = cleanLine(rawLine);
+    // 「高槻阪急スクエア店 2689」のように、後ろに店番号が付くことがある。
+    const line = cleanLine(rawLine).replace(/(店)\s*[0-9]{1,6}$/, "$1");
     if (/店$/.test(line) && looksLikeStoreText(line)) return line;
   }
   return undefined;
@@ -271,6 +297,46 @@ export function findStoreName(lines: string[]): string | undefined {
     if (looksLikeStoreText(line)) return line;
   }
   return undefined;
+}
+
+export type ReceiptReading = { draft: ReceiptDraft; amountLevel?: 1 | 2 | 3 };
+
+/** parseReceiptText と同じだが、合計金額をどう見つけたか（確かさ）も返す。 */
+export function parseReceiptTextDetailed(text: string, today: string): ReceiptReading {
+  const lines = normalizeLines(text);
+  const total = findTotalAmountDetailed(lines);
+  return {
+    draft: { amount: total.amount, date: findPurchaseDate(lines, today), storeName: findStoreName(lines) },
+    amountLevel: total.level
+  };
+}
+
+/** 1回目の読み取りで、足りない項目や不確かな金額があれば、別の条件でもう一度読む価値がある。 */
+export function needsAnotherReading(reading: ReceiptReading) {
+  const { draft, amountLevel } = reading;
+  return !draft.amount || !draft.date || !draft.storeName || (amountLevel ?? 3) > 1;
+}
+
+/** 2回の読み取り結果をまとめる。金額はより確かな見つけ方のもの、日付とお店は1回目を優先して足りなければ2回目から。 */
+export function mergeReadings(first: ReceiptReading, second: ReceiptReading): ReceiptReading {
+  const useSecondAmount = second.draft.amount !== undefined && (first.draft.amount === undefined || (second.amountLevel ?? 3) < (first.amountLevel ?? 3));
+  const pickStore = () => {
+    const a = first.draft.storeName;
+    const b = second.draft.storeName;
+    if (!a) return b;
+    if (!b) return a;
+    // 日本語の文字が多い方を使う（読み違えた支店名は、英字や記号が混じって日本語が少なくなりやすい）。
+    const score = (name: string) => (name.match(JAPANESE_CHAR) ?? []).length + (name.match(/[A-Za-z]/g) ?? []).length * 0.3;
+    return score(b) > score(a) ? b : a;
+  };
+  return {
+    draft: {
+      amount: useSecondAmount ? second.draft.amount : first.draft.amount,
+      date: first.draft.date ?? second.draft.date,
+      storeName: pickStore()
+    },
+    amountLevel: useSecondAmount ? second.amountLevel : first.amountLevel
+  };
 }
 
 /** OCRの文字列から、合計金額・日付・お店の名前を取り出す。today は YYYY-MM-DD（日本時間）。 */
