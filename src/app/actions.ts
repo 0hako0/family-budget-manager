@@ -438,9 +438,18 @@ export async function createExpense(formData: FormData) {
     memo: value(formData, "memo"),
     receipt_image_url: receiptImagePath,
     receipt_extra_image_urls: receiptExtraImagePaths,
-    receipt_ocr_text: value(formData, "receiptOcrText") || null,
-    receipt_confidence: value(formData, "receiptConfidence") ? numberValue(formData, "receiptConfidence") : null,
-    receipt_compressed_size: value(formData, "receiptCompressedSize") ? numberValue(formData, "receiptCompressedSize") : null,
+    // 読み取った文字・読み取りの確かさは、レシートを読み取ったときだけ送られてくる。
+    // 送られてこない編集（金額だけ直す、写真を外す など）では今の値を消さない（品目と同じ扱い）。
+    ...(formData.has("receiptOcrText") ? { receipt_ocr_text: value(formData, "receiptOcrText") || null } : {}),
+    ...(formData.has("receiptConfidence")
+      ? { receipt_confidence: value(formData, "receiptConfidence") ? numberValue(formData, "receiptConfidence") : null }
+      : {}),
+    // 写真の大きさは、新しく写真を上げたときだけ値が来る。写真がなくなったときは消し、それ以外の編集では今の値を残す。
+    ...(value(formData, "receiptCompressedSize")
+      ? { receipt_compressed_size: numberValue(formData, "receiptCompressedSize") }
+      : !receiptImagePath
+        ? { receipt_compressed_size: null }
+        : {}),
     receipt_expires_at: receiptImagePath
       ? computeReceiptExpiry(value(formData, "receiptRetentionPolicy") || "none", new Date(), value(formData, "date") || getTodayJSTDateString())
       : null,
