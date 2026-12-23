@@ -243,6 +243,13 @@ check(
     includes("vercel.json", "/api/cron/receipt-cleanup")
 );
 
+check(
+  "支出の編集で、読み取った文字・品目を送られてこないときは消さない",
+  actions.includes('...(formData.has("receiptOcrText") ? { receipt_ocr_text:') &&
+    actions.includes('...(formData.has("receiptItems") ? { receipt_items:') &&
+    !actions.includes('receipt_ocr_text: value(formData, "receiptOcrText") || null,\n')
+);
+
 const failed = checks.filter((item) => !item.passed);
 
 for (const item of checks) {
