@@ -136,7 +136,7 @@ type ReceiptFieldProps = {
   existingPath?: string;
   existingExtraPaths?: string[];
   /** 渡すと「写真から読み取る」ボタンが出て、読み取った値を親の入力欄に下書きできる。 */
-  onReceiptRead?: (draft: ReceiptDraft) => string[];
+  onReceiptRead?: (draft: ReceiptDraft, options: { overwrite: boolean }) => { filled: string[]; kept: string[] };
 };
 
 const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function ReceiptField(
@@ -197,6 +197,10 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
       // プレビュー（と保存）用の縮小画像と、読み取り用に切り抜き・白黒化した画像を別々に作る。
       const compressed = await compressReceiptImage(file);
       const ocrSource = onReceiptRead ? await prepareReceiptForOcr(file) : undefined;
+      const sourcesToRead = [
+        ...photosRef.current.filter((photo) => !photo.isExisting && photo.ocrSource).map((photo) => photo.ocrSource as Blob),
+        ...(ocrSource ? [ocrSource] : [])
+      ];
       setPhotos((current) => [
         ...current,
         { id, path: "", previewUrl: compressed.previewUrl, existingUrl: "", isExisting: false, compressed: saveReceiptImages ? compressed : undefined, ocrSource }
@@ -204,6 +208,9 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
       if (saveReceiptImages) {
         setStatus(`写真を追加しました（約${Math.round(compressed.size / 1024)}KB）。「保存する」を押したときに保存されます。`);
       }
+      setIsBusy(false);
+      // 撮ったらそのまま読み取る。手で入れた欄は上書きしない。
+      if (onReceiptRead && sourcesToRead.length > 0) await readPhotos(sourcesToRead, false);
     } catch (compressError) {
       setStatus(compressError instanceof Error ? compressError.message : "画像の圧縮に失敗しました。");
     } finally {
@@ -211,23 +218,24 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
     }
   }
 
-  async function readPhotos() {
-    if (!onReceiptRead || newPhotos.length === 0) return;
+  /** 写真を読み取って入力欄に下書きする。overwrite が false のときは、手で入れた欄をそのまま残す。 */
+  async function readPhotos(sources: Blob[], overwrite: boolean) {
+    if (!onReceiptRead || sources.length === 0) return;
     setStatus("");
     setReadProgress(0);
     try {
-      const result = await readReceiptText(
-        newPhotos.map((photo) => photo.ocrSource as Blob),
-        (percent) => setReadProgress(percent)
-      );
+      const result = await readReceiptText(sources, (percent) => setReadProgress(percent));
       setOcrText(result.text.slice(0, 5000));
       setOcrConfidence(result.confidence);
       const draft = parseReceiptText(result.text, getTodayJSTDateString());
-      const filled = onReceiptRead(draft);
+      const { filled, kept } = onReceiptRead(draft, { overwrite });
+      const keptNote = kept.length > 0 ? `${kept.join("・")}は手で入れた内容のままにしました（読み取った値で直すには「もう一度読み取る」を押します）。` : "";
       setStatus(
         filled.length > 0
-          ? `${filled.join("・")}を入れました。読み間違いがあるかもしれないので、確かめてから保存してください。`
-          : "金額や日付を読み取れませんでした。明るい場所で、レシートをまっすぐ撮り直すと読みやすくなります。"
+          ? `${filled.join("・")}を入れました。読み間違いがあるかもしれないので、確かめてから保存してください。${keptNote}`
+          : kept.length > 0
+            ? keptNote
+            : "金額や日付を読み取れませんでした。明るい場所で、レシートをまっすぐ撮り直すと読みやすくなります。"
       );
     } catch {
       setStatus("読み取りに失敗しました。通信できる場所でもう一度試してください（初回は読み取り用のデータをダウンロードします）。");
@@ -325,14 +333,17 @@ const ReceiptField = forwardRef<ReceiptFieldHandle, ReceiptFieldProps>(function 
           <button
             type="button"
             className="min-h-12 rounded-2xl border border-leaf/30 bg-emerald-50 px-4 text-sm font-black text-leaf transition active:scale-[0.98] disabled:opacity-50"
-            onClick={readPhotos}
+            onClick={() => readPhotos(newPhotos.map((photo) => photo.ocrSource as Blob), true)}
             disabled={isBusy || readProgress !== null}
           >
-            {readProgress !== null ? `読み取り中…${readProgress}%` : "写真から金額・日付・お店を読み取る"}
+            {readProgress !== null ? `読み取り中…${readProgress}%` : "もう一度読み取る（読み取った値で入れ直す）"}
           </button>
         ) : null}
-        {onReceiptRead && newPhotos.length > 0 && readProgress === null && !ocrText ? (
-          <p className="text-xs font-bold text-ink/50">読み取りはこの端末の中で行います。初回だけ読み取り用のデータ（数MB）をダウンロードするので、少し時間がかかります。</p>
+        {onReceiptRead && readProgress !== null ? (
+          <p className="text-xs font-bold text-ink/50">この端末の中で読み取っています。初回だけ読み取り用のデータ（数MB）をダウンロードするので、少し時間がかかります。</p>
+        ) : null}
+        {onReceiptRead && photos.length === 0 ? (
+          <p className="text-xs font-bold text-ink/50">撮るとすぐに読み取って、金額・日付・お店を入れます。</p>
         ) : null}
         {isBusy ? <p className="text-xs font-bold text-ink/50">写真を準備中...</p> : null}
         {status ? <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-bold text-ink/70">{status}</p> : null}
@@ -427,6 +438,9 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
   const receiptFieldRef = useRef<ReceiptFieldHandle>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isDateFromReceipt, setIsDateFromReceipt] = useState(false);
+  // 自動読み取りで手入力を上書きしないよう、各欄が手で入れられたものか、レシートから入れたものかを覚えておく。
+  // 読み取りは時間がかかるので、終わった時点の最新の値を見るために ref で持つ。
+  const entryStateRef = useRef({ amount: "", location: "", isAmountFromReceipt: false, isLocationFromReceipt: false, isDateManual: false });
   const [isCategorySheetOpen, setIsCategorySheetOpen] = useState(false);
 
   const currentMonthExpenses = useMemo(() => getMonthScopedData(data).expenses, [data]);
@@ -479,25 +493,38 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
     );
   }
 
-  /** レシートの読み取り結果を入力欄に下書きし、入れた項目の名前を返す。 */
-  function applyReceiptDraft(draft: ReceiptDraft) {
+  /** レシートの読み取り結果を入力欄に下書きする。overwrite が false なら手で入れた欄は残す。入れた項目と残した項目の名前を返す。 */
+  function applyReceiptDraft(draft: ReceiptDraft, { overwrite }: { overwrite: boolean }) {
+    const state = entryStateRef.current;
     const filled: string[] = [];
+    const kept: string[] = [];
     if (draft.amount) {
-      setAmount(String(draft.amount));
-      filled.push(`金額（${yen(draft.amount)}）`);
+      if (overwrite || !state.amount || state.isAmountFromReceipt) {
+        setAmount(String(draft.amount));
+        state.amount = String(draft.amount);
+        state.isAmountFromReceipt = true;
+        filled.push(`金額（${yen(draft.amount)}）`);
+        setError("");
+      } else kept.push("金額");
     }
     if (draft.date) {
-      setDate(draft.date);
-      setIsDateFromReceipt(true);
-      filled.push(`日付（${draft.date.replaceAll("-", "/")}）`);
+      if (overwrite || !state.isDateManual) {
+        setDate(draft.date);
+        setIsDateFromReceipt(true);
+        state.isDateManual = false;
+        filled.push(`日付（${draft.date.replaceAll("-", "/")}）`);
+      } else kept.push("日付");
     }
     if (draft.storeName) {
-      setLocation(draft.storeName);
-      filled.push(`お店（${draft.storeName}）`);
+      if (overwrite || !state.location || state.isLocationFromReceipt) {
+        setLocation(draft.storeName);
+        state.location = draft.storeName;
+        state.isLocationFromReceipt = true;
+        filled.push(`お店（${draft.storeName}）`);
+      } else kept.push("お店");
     }
-    if (draft.date || draft.storeName) setIsDetailsOpen(true);
-    if (draft.amount) setError("");
-    return filled;
+    if (filled.some((label) => label.startsWith("日付") || label.startsWith("お店"))) setIsDetailsOpen(true);
+    return { filled, kept };
   }
 
   function validateForm() {
@@ -535,6 +562,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
           setAmount("");
           setLocation("");
           setMemo("");
+          entryStateRef.current = { ...entryStateRef.current, amount: "", location: "", isAmountFromReceipt: false, isLocationFromReceipt: false };
           // レシートから入れた日付だけは次の入力に持ち越さない（手で選んだ日付はこれまでどおり残す）。
           if (isDateFromReceipt) setDate(getTodayJSTDateString());
           setIsDateFromReceipt(false);
@@ -557,7 +585,11 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
             inputMode="numeric"
             placeholder="0"
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => {
+              setAmount(event.target.value);
+              entryStateRef.current.amount = event.target.value;
+              entryStateRef.current.isAmountFromReceipt = false;
+            }}
             aria-label="金額"
           />
         </label>
@@ -611,7 +643,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
         <details className="mt-3 rounded-2xl bg-cream/55 p-3" open={isDetailsOpen} onToggle={(event) => setIsDetailsOpen(event.currentTarget.open)}>
           <summary className="min-h-11 cursor-pointer list-none py-2 text-sm font-bold text-ink">日付・支払者・支払い方法・メモ</summary>
           <div className="grid gap-3 pt-2">
-            <Field label="日付"><input className="mobile-input" name="date" type="date" value={date} onChange={(event) => { setDate(event.target.value); setIsDateFromReceipt(false); }} /></Field>
+            <Field label="日付"><input className="mobile-input" name="date" type="date" value={date} onChange={(event) => { setDate(event.target.value); setIsDateFromReceipt(false); entryStateRef.current.isDateManual = true; }} /></Field>
             <Field label="支払者"><PayerSelect data={data} value={payer} onChange={setPayer} /></Field>
             <PaymentMethodFields data={data} value={paymentMethodValue} onChange={setPaymentMethodValue} />
             <Field label="対象">
@@ -619,7 +651,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
                 {Object.entries(targetLabels).map(([targetValue, label]) => <option key={targetValue} value={targetValue}>{label}</option>)}
               </select>
             </Field>
-            <Field label="お店・場所"><input className="mobile-input" name="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="イオン、Amazon など" /></Field>
+            <Field label="お店・場所"><input className="mobile-input" name="location" value={location} onChange={(event) => { setLocation(event.target.value); entryStateRef.current.location = event.target.value; entryStateRef.current.isLocationFromReceipt = false; }} placeholder="イオン、Amazon など" /></Field>
             <Field label="メモ"><input className="mobile-input" name="memo" value={memo} onChange={(event) => setMemo(event.target.value)} placeholder="週末まとめ買い など" /></Field>
           </div>
         </details>
