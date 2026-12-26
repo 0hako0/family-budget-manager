@@ -46,8 +46,8 @@ export function BottomNavigation() {
               }}
               className={
                 isActive
-                  ? "flex min-h-14 flex-col items-center justify-center rounded-2xl bg-emerald-50 px-2 py-1 text-xs font-black text-leaf transition active:scale-[0.98]"
-                  : "flex min-h-14 flex-col items-center justify-center rounded-2xl px-2 py-1 text-xs font-black text-ink/60 transition active:scale-[0.98] hover:bg-emerald-50 hover:text-leaf"
+                  ? "flex min-h-14 flex-col items-center justify-center rounded-2xl bg-emerald-50 px-0 py-1 text-xs max-[359px]:text-[10px] font-black text-leaf transition active:scale-[0.98]"
+                  : "flex min-h-14 flex-col items-center justify-center rounded-2xl px-0 py-1 text-xs max-[359px]:text-[10px] font-black text-ink/60 transition active:scale-[0.98] hover:bg-emerald-50 hover:text-leaf"
               }
             >
               <span className={isActive || isPending ? "mb-1 h-1.5 w-1.5 rounded-full bg-leaf" : "mb-1 h-1.5 w-1.5 rounded-full bg-leaf/35"} />

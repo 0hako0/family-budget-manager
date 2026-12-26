@@ -18,7 +18,7 @@ import {
   sumBy
 } from "@/lib/budget";
 import { getCurrentMonthPeriodJST, getMonthBudgetPeriod, getReferenceDateFromMonthKey, shiftMonthKey } from "@/lib/date";
-import { yen } from "@/lib/format";
+import { compactYen, yen } from "@/lib/format";
 import type { BudgetData, CompareTarget } from "@/lib/types";
 
 const tabs = ["カテゴリ別", "月別推移", "比較", "カレンダー"] as const;
@@ -85,23 +85,23 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
         ) : null}
       </section>
 
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div className="flex w-max gap-1.5 rounded-2xl bg-white p-1.5 shadow-sm sm:w-full">
-          {tabs.map((item) => (
-            <button
-              key={item}
-              className={
-                tab === item
-                  ? "min-h-11 shrink-0 rounded-xl bg-leaf px-4 text-sm font-black text-white transition active:scale-[0.98] sm:flex-1"
-                  : "min-h-11 shrink-0 rounded-xl px-4 text-sm font-bold text-ink/60 transition active:scale-[0.98] sm:flex-1"
-              }
-              type="button"
-              onClick={() => setTab(item)}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
+      {/* スマホ幅でも4つのタブが1行に収まるように、横スクロールではなく4等分にする。 */}
+      <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-1 shadow-sm">
+        {tabs.map((item) => (
+          <button
+            key={item}
+            className={
+              tab === item
+                ? "min-h-11 min-w-0 rounded-xl bg-leaf px-1 text-[13px] font-black text-white transition active:scale-[0.98] sm:text-sm"
+                : "min-h-11 min-w-0 rounded-xl px-1 text-[13px] font-bold text-ink/60 transition active:scale-[0.98] sm:text-sm"
+            }
+            type="button"
+            aria-pressed={tab === item}
+            onClick={() => setTab(item)}
+          >
+            {item}
+          </button>
+        ))}
       </div>
 
       {tab === "カテゴリ別" ? (
@@ -238,8 +238,9 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
 
       {tab === "比較" ? (
         <section className="grid gap-4">
-          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-            <div className="flex w-max gap-2">
+          {/* 比較対象は横に隠さず、入りきらない分は次の行に折り返す。 */}
+          <div>
+            <div className="flex flex-wrap gap-2">
               {compareTargets.map((item) => (
                 <button
                   key={item.value}
@@ -258,7 +259,7 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
           </div>
           <section className="rounded-[22px] bg-white p-4 shadow-sm">
             <h2 className="text-base font-black text-ink">合計の比較</h2>
-            <div className="mt-3 grid gap-2">{comparison.rows.map((row) => <ComparisonRow key={row.label} label={row.label} current={row.currentValue} compared={row.comparedValue} diff={row.diff} target={compareTargets.find((item) => item.value === target)?.label ?? ""} />)}</div>
+            <div className="mt-3 grid gap-2">{comparison.rows.map((row) => <ComparisonRow key={row.label} label={row.label} higherIsBetter={higherIsBetterRows.has(row.label)} current={row.currentValue} compared={row.comparedValue} diff={row.diff} target={compareTargets.find((item) => item.value === target)?.label ?? ""} />)}</div>
           </section>
           <section className="rounded-[22px] bg-white p-4 shadow-sm">
             <h2 className="text-base font-black text-ink">カテゴリ別支出</h2>
@@ -304,12 +305,12 @@ function ExpenseCalendar({ data, referenceDate }: { data: BudgetData; referenceD
           <h2 className="text-base font-black text-ink">支出カレンダー</h2>
           <p className="text-sm font-bold text-ink/55">月合計 <strong className="ml-1 text-base font-black text-ink">{yen(monthTotal)}</strong></p>
         </div>
-        <div className="mt-3 grid grid-cols-7 gap-1 text-center text-[11px] font-black text-ink/45">{["日", "月", "火", "水", "木", "金", "土"].map((day) => <span key={day}>{day}</span>)}</div>
-        <div className="mt-2 grid grid-cols-7 gap-1">
+        <div className="mt-3 grid grid-cols-7 gap-0.5 text-center text-[11px] font-black text-ink/45">{["日", "月", "火", "水", "木", "金", "土"].map((day) => <span key={day}>{day}</span>)}</div>
+        <div className="mt-2 grid grid-cols-7 gap-0.5">
           {cells.map((cell, index) => cell.inMonth ? (
-            <button key={cell.date} type="button" onClick={() => setSelectedDate(cell.date)} className={selectedDate === cell.date ? "min-h-[62px] rounded-xl border-2 border-leaf bg-emerald-50 p-1 text-left transition active:scale-[0.98]" : cell.total / maxDailyTotal > 0.7 ? "min-h-[62px] rounded-xl border border-warn/30 bg-red-50 p-1 text-left transition active:scale-[0.98]" : cell.total > 0 ? "min-h-[62px] rounded-xl border border-emerald-900/10 bg-white p-1 text-left transition active:scale-[0.98]" : "min-h-[62px] rounded-xl bg-cream/45 p-1 text-left transition active:scale-[0.98]"}>
+            <button key={cell.date} type="button" onClick={() => setSelectedDate(cell.date)} className={selectedDate === cell.date ? "min-h-[62px] min-w-0 overflow-hidden rounded-xl border-2 border-leaf bg-emerald-50 px-0.5 py-1 text-left transition active:scale-[0.98]" : cell.total / maxDailyTotal > 0.7 ? "min-h-[62px] min-w-0 overflow-hidden rounded-xl border border-warn/30 bg-red-50 px-0.5 py-1 text-left transition active:scale-[0.98]" : cell.total > 0 ? "min-h-[62px] min-w-0 overflow-hidden rounded-xl border border-emerald-900/10 bg-white px-0.5 py-1 text-left transition active:scale-[0.98]" : "min-h-[62px] min-w-0 overflow-hidden rounded-xl bg-cream/45 px-0.5 py-1 text-left transition active:scale-[0.98]"}>
               <span className="block text-xs font-black text-ink">{cell.day}</span>
-              {cell.total > 0 ? <span className={cell.total / maxDailyTotal > 0.7 ? "mt-1 block text-[10px] font-black text-warn" : "mt-1 block text-[10px] font-black text-leaf"}>{yen(cell.total)}</span> : null}
+              {cell.total > 0 ? <span className={cell.total / maxDailyTotal > 0.7 ? "mt-1 block truncate text-[11px] font-black text-warn" : "mt-1 block truncate text-[11px] font-black text-leaf"} aria-label={yen(cell.total)}>{compactYen(cell.total)}</span> : null}
             </button>
           ) : <div key={`blank-${index}`} />)}
         </div>
@@ -344,12 +345,18 @@ function ExpenseCalendar({ data, referenceDate }: { data: BudgetData; referenceD
   );
 }
 
-function ComparisonRow({ label, current, compared, diff, target }: { label: string; current: number; compared: number; diff: number; target: string }) {
+/** 増えると良い項目（それ以外の支出系は、増えると赤・減ると緑）。 */
+const higherIsBetterRows = new Set<string>(["収入", "貯金・投資", "残額"]);
+
+function ComparisonRow({ label, current, compared, diff, target, higherIsBetter = false }: { label: string; current: number; compared: number; diff: number; target: string; higherIsBetter?: boolean }) {
+  const rounded = Math.round(diff);
+  const isGood = higherIsBetter ? rounded > 0 : rounded < 0;
+  const tone = rounded === 0 ? "font-black text-ink/45" : isGood ? "font-black text-leaf" : "font-black text-warn";
   return (
     <div className="rounded-2xl bg-cream/60 p-3">
       <div className="flex items-center justify-between gap-3">
-        <p className="font-bold text-ink">{label}</p>
-        <p className={diff >= 0 ? "font-black text-warn" : "font-black text-leaf"}>{diff >= 0 ? "+" : ""}{yen(diff)}</p>
+        <p className="min-w-0 font-bold text-ink">{label}</p>
+        <p className={`shrink-0 ${tone}`}>{rounded === 0 ? "±" : rounded > 0 ? "+" : ""}{yen(rounded)}</p>
       </div>
       <p className="mt-1 text-sm text-ink/60">対象月 {yen(current)} / {target} {yen(compared)}</p>
     </div>

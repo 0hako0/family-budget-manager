@@ -2,16 +2,17 @@
 
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-const colors = ["#2f8f6b", "#2d7dd2", "#f0b85a", "#7e6bd8", "#e18a5a", "#79a97b", "#d94a45", "#5e9fa3"];
+const colors = ["#2f8f6b", "#2d7dd2", "#f0b85a", "#7e6bd8", "#e18a5a", "#79a97b", "#d94a45", "#5e9fa3", "#c06bcf", "#8b6f47", "#607d8b", "#d65f9f"];
 
 function yen(value: unknown) {
   return `${Number(value).toLocaleString("ja-JP")}円`;
 }
 
 export function CategoryPieChart({ data }: { data: { name: string; value: number }[] }) {
+  const total = data.reduce((sum, entry) => sum + entry.value, 0);
   return (
-    <div className="h-64 w-full">
-      <ResponsiveContainer>
+    <div className="w-full">
+      <ResponsiveContainer width="100%" height={256}>
         <PieChart>
           <Pie data={data} dataKey="value" nameKey="name" innerRadius={52} outerRadius={84} paddingAngle={3}>
             {data.map((entry, index) => (
@@ -21,6 +22,16 @@ export function CategoryPieChart({ data }: { data: { name: string; value: number
           <Tooltip formatter={yen} />
         </PieChart>
       </ResponsiveContainer>
+      {/* 色だけでは何のカテゴリか分からないので、グラフの下に色の説明を出す。 */}
+      <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5" aria-label="グラフの色の説明">
+        {data.map((entry, index) => (
+          <li key={`${entry.name}-${index}`} className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-ink/70">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors[index % colors.length] }} />
+            <span className="min-w-0 truncate">{entry.name}</span>
+            <span className="ml-auto shrink-0 text-ink/50">{total > 0 ? Math.round((entry.value / total) * 100) : 0}%</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

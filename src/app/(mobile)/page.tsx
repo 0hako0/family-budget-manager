@@ -110,7 +110,7 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
                     ))}
                     {spendingInsight.otherCategoryTotal > 0 ? (
                       <div className="flex items-center justify-between gap-3 text-xs font-bold text-ink/60">
-                        <span>その他</span>
+                        <span>TOP3以外</span>
                         <span>{yen(spendingInsight.otherCategoryTotal)}</span>
                       </div>
                     ) : null}

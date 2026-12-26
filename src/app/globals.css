@@ -61,3 +61,33 @@ input[type="time"],
 input[type="datetime-local"] {
   min-width: 0;
 }
+
+/*
+ * 折りたたみの見出し（details の summary）に「›」を付けて、押すと開けることが分かるようにする。
+ * 閉じているときは右向き、開いているときは下向き。
+ * ボタンの見た目にしている中央寄せの見出し（text-center）は対象外。
+ */
+summary.list-none:not(.text-center) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+summary.list-none::-webkit-details-marker {
+  display: none;
+}
+
+summary.list-none:not(.text-center)::after {
+  content: "›";
+  flex-shrink: 0;
+  font-size: 1.4em;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0.55;
+  transition: transform 0.15s ease;
+}
+
+details[open] > summary.list-none:not(.text-center)::after {
+  transform: rotate(90deg);
+}

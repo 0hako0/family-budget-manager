@@ -912,7 +912,8 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
         {displayError ? <p className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-warn">{displayError}</p> : null}
         {categories.length === 0 ? <p className="mt-3 rounded-2xl bg-cream/60 px-4 py-3 text-sm font-bold text-ink/60">支出カテゴリがまだありません。この画面で新しいカテゴリを追加できます。</p> : null}
         <div className="mt-5 hidden sm:block"><FormSubmitButton className="min-h-14 w-full rounded-2xl bg-leaf px-4 py-3 text-base font-black text-white shadow-soft transition active:scale-[0.98] disabled:bg-ink/20" /></div>
-        <div className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 mx-auto max-w-md px-4 sm:hidden">
+        {/* スマホでは入力欄を見ている間だけ画面下に貼りつき、フォームを過ぎたら一緒に流れる（下の一覧のボタンに重ならない）。 */}
+        <div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-20 mt-5 sm:hidden">
           <FormSubmitButton className="min-h-14 w-full rounded-2xl bg-leaf px-4 py-3 text-base font-black text-white shadow-soft transition active:scale-[0.98] disabled:bg-ink/20" />
         </div>
       </form>

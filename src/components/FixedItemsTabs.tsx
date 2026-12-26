@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { createFixedCost, createIncome, createLoan, createSaving, deleteFixedCost, deleteIncome, deleteLoan, deleteSaving } from "@/app/actions";
 import { getActiveFixedCosts, getActiveLoans, getActiveSavings, getCategory, getPlannedIncomes } from "@/lib/budget";
-import { getCurrentMonthPeriodJST, getLastDayOfMonth, getTodayJSTDateString } from "@/lib/date";
+import { getCurrentMonthPeriodJST, getLastDayOfMonth, getTodayJSTDateString, shiftMonthKey } from "@/lib/date";
 import { yen } from "@/lib/format";
 import type { ActivePeriod, BudgetData, FixedCost, Income, Loan, Saving } from "@/lib/types";
 import { FormSubmitButton } from "./FormSubmitButton";
@@ -98,7 +98,7 @@ function FixedCostPanel({ data, categories }: { data: BudgetData; categories: Ar
           >
             {cost.reviewMemo ? <p>{cost.reviewMemo}</p> : null}
             <p>{cost.recurring ? "毎月繰り返し: あり" : "毎月繰り返し: なし"} / {activePeriodLabel(cost)}</p>
-            <details className="mt-3 rounded-2xl bg-white p-3">
+            <details className="mt-3 rounded-2xl border border-leaf/20 bg-white px-3 py-1">
               <summary className="min-h-10 cursor-pointer list-none text-sm font-black text-leaf">編集</summary>
               <div className="mt-3">
                 <FixedCostForm data={data} categories={categories} cost={cost} />
@@ -150,7 +150,7 @@ function IncomePanel({ data, categories, openForm = false }: { data: BudgetData;
           return (
             <ItemCard key={income.id} title={income.name} amount={yen(income.amount)} meta={`${income.recurring ? `毎月${Number(income.paidOn.slice(8, 10))}日 / 次回 ${planned?.paidOn ?? "対象外"}` : income.paidOn} / ${income.earner || "収入者未設定"} / ${getCategory(data, income.categoryId)?.name ?? "未分類"}`}>
               <p>{income.recurring ? "毎月繰り返し: あり" : "毎月繰り返し: なし"} / {activePeriodLabel(income)}</p>
-              <details className="mt-3 rounded-2xl bg-white p-3">
+              <details className="mt-3 rounded-2xl border border-leaf/20 bg-white px-3 py-1">
                 <summary className="min-h-10 cursor-pointer list-none text-sm font-black text-leaf">編集</summary>
                 <div className="mt-3"><IncomeForm data={data} categories={categories} income={income} /></div>
               </details>
@@ -191,7 +191,7 @@ function SavingPanel({ data, categories }: { data: BudgetData; categories: Array
       <ItemList empty="まだ貯金・投資がありません">
         {data.savings.map((saving) => (
           <ItemCard key={saving.id} title={saving.name} amount={yen(saving.amount)} meta={`${getCategory(data, saving.categoryId)?.name ?? "未分類"} / 毎月${saving.paidOn}日 / 次回 ${nextMonthlyDate(saving.paidOn)} / ${saving.recurring ? "毎月繰り返し: あり" : "毎月繰り返し: なし"}`}>
-            <details className="mt-3 rounded-2xl bg-white p-3">
+            <details className="mt-3 rounded-2xl border border-leaf/20 bg-white px-3 py-1">
               <summary className="min-h-10 cursor-pointer list-none text-sm font-black text-leaf">編集</summary>
               <div className="mt-3"><SavingForm data={data} categories={categories} saving={saving} /></div>
             </details>
@@ -233,7 +233,7 @@ function LoanPanel({ data }: { data: BudgetData }) {
           <ItemCard key={loan.id} title={loan.name} amount={yen(loan.monthlyPayment)} meta={`毎月${loan.paidOn}日 / 次回 ${nextMonthlyDate(loan.paidOn)} / 残債 ${yen(loan.remainingBalance)} / 金利 ${loan.interestRate}%`}>
             {loan.memo ? <p>{loan.memo}</p> : null}
             <p>{activePeriodLabel(loan)}</p>
-            <details className="mt-3 rounded-2xl bg-white p-3">
+            <details className="mt-3 rounded-2xl border border-leaf/20 bg-white px-3 py-1">
               <summary className="min-h-10 cursor-pointer list-none text-sm font-black text-leaf">編集</summary>
               <div className="mt-3"><LoanForm data={data} loan={loan} /></div>
             </details>
@@ -376,8 +376,18 @@ function DeleteForm({ action, id, label, householdGroupId }: { action: (formData
   );
 }
 
+/**
+ * 毎月◯日の「次回」の日付。今月の日付がもう過ぎていれば来月の日付にする
+ * （支払予定画面と同じく、今日の分はまだ「次回」として扱う）。
+ */
 function nextMonthlyDate(day: number) {
   const period = getCurrentMonthPeriodJST();
-  const safeDay = Math.min(day, getLastDayOfMonth(period.year, period.month));
-  return `${period.monthKey}-${String(safeDay).padStart(2, "0")}`;
+  const today = getTodayJSTDateString();
+  const dateIn = (monthKey: string) => {
+    const [year, month] = monthKey.split("-").map(Number);
+    const safeDay = Math.min(day, getLastDayOfMonth(year, month));
+    return `${monthKey}-${String(safeDay).padStart(2, "0")}`;
+  };
+  const thisMonth = dateIn(period.monthKey);
+  return thisMonth >= today ? thisMonth : dateIn(shiftMonthKey(period.monthKey, 1));
 }
