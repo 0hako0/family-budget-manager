@@ -42,7 +42,7 @@ export function FixedItemsTabs({
   return (
     <div className="grid gap-5">
       <section>
-        <h1 className="text-xl font-black text-ink">固定費・収入</h1>
+        <h1 className="font-hand text-2xl text-ink">固定費・収入</h1>
         <p className="mt-1 text-sm text-ink/60">収入、固定費、貯金・投資、ローンをまとめて管理します。</p>
       </section>
       <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-1 shadow-sm">
@@ -80,7 +80,7 @@ function FixedCostPanel({ data, categories }: { data: BudgetData; categories: Ar
   return (
     <section className="grid gap-4">
       <PanelSummary items={[{ label: "今月の月額合計", value: yen(total) }, { label: "年間換算", value: yen(total * 12) }, { label: "見直し候補", value: `${reviewTargets.length}件`, tone: "accent" }]} />
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">固定費を登録</summary>
         <div className="mt-3">
           <FixedCostForm data={data} categories={categories} />
@@ -140,7 +140,7 @@ function IncomePanel({ data, categories, openForm = false }: { data: BudgetData;
   return (
     <section className="grid gap-4">
       <PanelSummary items={[{ label: "今月の収入予定", value: yen(total), tone: "accent" }]} />
-      <details className="rounded-[22px] bg-white p-4 shadow-sm" open={openForm || undefined}>
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm" open={openForm || undefined}>
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">収入を登録</summary>
         <div className="mt-3"><IncomeForm data={data} categories={categories} /></div>
       </details>
@@ -184,7 +184,7 @@ function SavingPanel({ data, categories }: { data: BudgetData; categories: Array
   return (
     <section className="grid gap-4">
       <PanelSummary items={[{ label: "今月の貯金・投資合計", value: yen(total), tone: "accent" }]} />
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">貯金・投資を登録</summary>
         <div className="mt-3"><SavingForm data={data} categories={categories} /></div>
       </details>
@@ -224,7 +224,7 @@ function LoanPanel({ data }: { data: BudgetData }) {
   return (
     <section className="grid gap-4">
       <PanelSummary items={[{ label: "今月の返済額", value: yen(monthlyTotal) }, { label: "残債合計", value: yen(balanceTotal), tone: "accent" }]} />
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">ローンを登録</summary>
         <div className="mt-3"><LoanForm data={data} /></div>
       </details>
@@ -338,7 +338,7 @@ function FixedCostPaymentMethodSelect({ data, defaultValue }: { data: BudgetData
 
 function ItemList({ empty, children }: { empty: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-[22px] bg-white p-4 shadow-sm">
+    <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
       {React.Children.count(children) === 0 ? (
         <div className="rounded-2xl bg-cream/60 p-4 text-sm font-bold text-ink/60">
           <p>{empty}</p>

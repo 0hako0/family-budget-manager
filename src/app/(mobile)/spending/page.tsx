@@ -57,7 +57,7 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
     <div className="grid gap-4">
       <div>
         <Link href="/" prefetch className="text-sm font-black text-leaf transition active:scale-[0.98]">← ホーム</Link>
-        <h1 className="mt-3 text-2xl font-black tracking-normal text-ink">{monthWord}の支出詳細</h1>
+        <h1 className="mt-3 font-hand text-2xl tracking-normal text-ink">{monthWord}の支出詳細</h1>
       </div>
 
       <nav className="flex items-center gap-2 rounded-[18px] bg-white p-2 shadow-sm" aria-label="表示する月">
@@ -96,7 +96,7 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
         )}
       </nav>
 
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <p className="text-sm font-bold text-ink/55">変動費合計</p>
         <p className="mt-1 text-4xl font-black text-ink">{yen(insight.summary.variableExpenseTotal)}</p>
         <div className="mt-3 grid grid-cols-2 gap-2 text-xs font-bold text-ink/55">
@@ -114,7 +114,7 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
       </section>
 
       {insight.summary.variableExpenseTotal === 0 ? (
-        <section className="rounded-[22px] bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
           <p className="text-base font-black text-ink">{isCurrentMonth ? "まだ変動費の支出はありません" : `${period.monthLabel}の変動費の支出はありません`}</p>
           <p className="mt-2 text-sm font-bold leading-6 text-ink/55">支出を入力すると、カテゴリ別・店舗別・支払い方法別に表示されます。</p>
           <Link href="/expenses" prefetch className="mt-4 flex min-h-12 items-center justify-center rounded-2xl bg-leaf px-4 py-3 text-sm font-black text-white transition active:scale-[0.98]">
@@ -152,7 +152,7 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
 
           {basis === "accrual" ? (
             <>
-              <form className="rounded-[22px] bg-white p-3 shadow-sm" action="/spending">
+              <form className="rounded-lg border border-rule bg-white p-3 shadow-sm" action="/spending">
                 <input type="hidden" name="basis" value="accrual" />
                 <input type="hidden" name="tab" value={activeTab} />
                 {monthParam ? <input type="hidden" name="month" value={monthParam} /> : null}
@@ -186,8 +186,8 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
           ) : null}
 
           {basis === "accrual" && activeTab === "categories" ? (
-            <section className="rounded-[22px] bg-white p-4 shadow-sm">
-              <h2 className="text-base font-black text-ink">カテゴリ別内訳</h2>
+            <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+              <h2 className="font-hand text-xl text-ink">カテゴリ別内訳</h2>
               <p className="mt-1 text-[11px] font-bold text-ink/40">タップすると、そのカテゴリの支出一覧を開きます。</p>
               <div className="mt-3 grid gap-2">
                 {filteredCategories.length === 0 ? <EmptyFiltered /> : null}
@@ -217,8 +217,8 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
           ) : null}
 
           {basis === "accrual" && activeTab === "locations" ? (
-            <section className="rounded-[22px] bg-white p-4 shadow-sm">
-              <h2 className="text-base font-black text-ink">店舗別内訳</h2>
+            <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+              <h2 className="font-hand text-xl text-ink">店舗別内訳</h2>
               <div className="mt-3 grid gap-2">
                 {filteredLocations.length === 0 ? <EmptyFiltered /> : null}
                 {filteredLocations.map((item) => (
@@ -249,9 +249,9 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
           ) : null}
 
           {basis === "accrual" && activeTab === "expenses" ? (
-            <section className="rounded-[22px] bg-white p-4 shadow-sm">
+            <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-black text-ink">{monthWord}の支出一覧</h2>
+                <h2 className="font-hand text-xl text-ink">{monthWord}の支出一覧</h2>
                 {rawQuery ? (
                   <Link href={spendingHref({ basis: "accrual", tab: "expenses", month: monthParam })} prefetch className="shrink-0 text-xs font-black text-leaf">
                     絞り込みを解除
@@ -267,8 +267,8 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
           ) : null}
 
           {basis === "accrual" && activeTab === "payments" ? (
-            <section className="rounded-[22px] bg-white p-4 shadow-sm">
-              <h2 className="text-base font-black text-ink">支払い方法別</h2>
+            <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+              <h2 className="font-hand text-xl text-ink">支払い方法別</h2>
               <div className="mt-3 grid gap-2">
                 {paymentMethods.length === 0 ? <p className="rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/55">まだ支払い方法別の支出はありません</p> : null}
                 {paymentMethods.map((item) => (
@@ -282,8 +282,8 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
           ) : null}
 
           {basis === "cash" ? (
-            <section className="rounded-[22px] bg-white p-4 shadow-sm">
-              <h2 className="text-base font-black text-ink">{monthWord}の実際の支出（現金ベース）</h2>
+            <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+              <h2 className="font-hand text-xl text-ink">{monthWord}の実際の支出（現金ベース）</h2>
               <p className="mt-1 text-xs font-bold text-ink/45">クレカは前月分の利用額がその月に引き落とされる前提で計算しています。「使った日基準」の支出とは別の金額になります。</p>
               <p className="mt-3 text-3xl font-black text-ink">{yen(cashOutflow.total)}</p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-xs font-bold text-ink/55">

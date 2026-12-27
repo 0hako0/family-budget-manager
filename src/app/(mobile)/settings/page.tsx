@@ -43,7 +43,7 @@ export default async function SettingsPage({
   return (
     <div className="grid gap-5">
       <section>
-        <h1 className="text-xl font-black text-ink">設定</h1>
+        <h1 className="font-hand text-2xl text-ink">設定</h1>
         <p className="mt-1 text-sm text-ink/60">家計グループ、メンバー、支払い方法、カテゴリを管理します。</p>
       </section>
 
@@ -55,7 +55,7 @@ export default async function SettingsPage({
         <MetricCard label="負担割合ルール" value={burdenLabels[data.settings.burdenRule]} tone="accent" />
       </section>
 
-      <details className="rounded-[22px] bg-white p-4 shadow-sm" open>
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm" open>
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">家計グループ設定</summary>
         <form action={updateHouseholdSettings} className="mt-3 grid gap-3">
           <input type="hidden" name="householdGroupId" value={data.householdGroupId ?? ""} />
@@ -117,7 +117,7 @@ export default async function SettingsPage({
         </form>
       </details>
 
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">カテゴリ設定</summary>
         <div className="mt-3">
           {searchParams?.categoryError ? <p className="mb-3 rounded-2xl bg-red-50 p-3 text-sm font-bold text-warn">{searchParams.categoryError}</p> : null}
@@ -125,7 +125,7 @@ export default async function SettingsPage({
         </div>
       </details>
 
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">共通クレジットカード</summary>
         <form action={saveCommonPaymentMethod} className="mt-3 grid gap-3 rounded-2xl bg-cream/60 p-3">
           <input type="hidden" name="householdGroupId" value={data.householdGroupId ?? ""} />
@@ -156,7 +156,7 @@ export default async function SettingsPage({
         </div>
       </details>
 
-      <details id="saving-goals" className="scroll-mt-20 rounded-[22px] bg-white p-4 shadow-sm" open={searchParams?.open === "goals" || undefined}>
+      <details id="saving-goals" className="scroll-mt-20 rounded-lg border border-rule bg-white p-4 shadow-sm" open={searchParams?.open === "goals" || undefined}>
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">貯金目標</summary>
         <form action={saveSavingGoal} className="mt-3 grid gap-3 rounded-2xl bg-cream/60 p-3">
           <input type="hidden" name="householdGroupId" value={data.householdGroupId ?? ""} />
@@ -192,7 +192,7 @@ export default async function SettingsPage({
         </div>
       </details>
 
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">メンバー設定</summary>
         <div className="mt-3 grid gap-3">
           {searchParams?.memberError ? <p className="rounded-2xl bg-red-50 p-3 text-sm font-bold text-warn">{searchParams.memberError}</p> : null}
@@ -210,19 +210,19 @@ export default async function SettingsPage({
         </div>
       </details>
 
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">家計コード</summary>
         <p className="mt-3 rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/70">このコードをパートナーに共有すると、同じ家計に参加できます。招待メールは送信しません。</p>
         <div className="mt-3"><InviteCodeCard code={data.settings.inviteCode} /></div>
       </details>
 
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">CSV出力・バックアップ</summary>
         <div className="mt-3"><DataExportTools data={data} /></div>
         <p className="mt-3 rounded-2xl bg-cream/60 p-3 text-xs font-bold text-ink/55">JSONは手元バックアップ用の書き出しです。インポートは安全な復元チェックを追加してから有効化します。</p>
       </details>
 
-      <details className="rounded-[22px] bg-white p-4 shadow-sm">
+      <details className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <summary className="min-h-11 cursor-pointer list-none py-2 text-base font-black text-ink">通知設定</summary>
         <div className="mt-3 grid gap-2">
           {["食費80%超え", "カテゴリ予算超過", "今月ペース超過", "固定費見直し通知"].map((label) => (

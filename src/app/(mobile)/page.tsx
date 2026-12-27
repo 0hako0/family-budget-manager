@@ -56,21 +56,21 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
       <IntroTutorial />
       {searchParams?.error ? <p className="rounded-2xl bg-red-50 p-3 text-sm font-bold text-warn">{searchParams.error}</p> : null}
 
-      <section className="rounded-[22px] border border-leaf/20 bg-white p-4 shadow-soft">
+      <section className="py-1">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs font-bold text-leaf">{period.monthLabel}</p>
+          <p className="font-hand text-lg text-ink">{period.monthLabel}</p>
           <LastUpdated />
         </div>
-        <p className="mt-1 text-[11px] font-bold text-ink/45">期間: {period.startLabel}〜{period.endLabel}</p>
-        <p className="mt-3 text-sm font-bold text-ink/60">今月あと使える金額</p>
-        <p className="mt-1 text-5xl font-black tracking-normal text-ink">{yen(totals.remainingBudget)}</p>
+        <p className="mt-1 text-xs font-bold text-pencil">期間: {period.startLabel}〜{period.endLabel}</p>
+        <p className="mt-3 text-sm font-bold text-ink">今月あと使える金額</p>
+        <p className={totals.remainingBudget < 0 ? "closing-line mt-1 inline-block font-hand text-[52px] leading-[1.15] text-warn" : "closing-line mt-1 inline-block font-hand text-[52px] leading-[1.15] text-leaf"}>{yen(totals.remainingBudget)}</p>
 
         <div className="mt-4 grid gap-3">
           <div className="rounded-2xl bg-cream/70 p-3">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-bold text-ink/65">今月の支出</p>
-                <p className="mt-1 text-3xl font-black text-ink">{yen(monthlyExpense.total)}</p>
+                <p className="mt-1 font-hand text-3xl text-warn">{yen(monthlyExpense.total)}</p>
               </div>
               {monthlyExpense.previousDiffRate !== undefined ? (
                 <p className={monthlyExpense.previousDiffRate <= 0 ? "rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-leaf" : "rounded-full bg-red-50 px-3 py-1 text-xs font-black text-warn"}>
@@ -138,7 +138,7 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
 
           <div className="rounded-2xl bg-emerald-50 p-3">
             <p className="text-sm font-bold text-leaf">今日使える目安</p>
-            <p className="mt-1 text-2xl font-black text-ink">{yen(totals.dailyGuide)}</p>
+            <p className="mt-1 font-hand text-3xl text-leaf">{yen(totals.dailyGuide)}</p>
             <p className="mt-1 text-xs text-ink/55">残り{remainingDays}日で自動計算</p>
           </div>
 
@@ -174,9 +174,9 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
           <div className="rounded-2xl bg-cream/70 p-3">
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm font-bold text-ink">今月予算消化率</p>
-              <p className={consumption.rate >= 1 ? "text-xl font-black text-warn" : "text-xl font-black text-leaf"}>{consumptionPercent}%</p>
+              <p className={consumption.rate >= 1 ? "marker font-hand text-2xl text-warn" : "marker font-hand text-2xl text-leaf"}>{consumptionPercent}%</p>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white">
+            <div className="mt-2 h-2 overflow-hidden rounded-full border border-rule bg-white">
               <div className={`h-full rounded-full ${consumptionTone}`} style={{ width: `${Math.min(100, consumptionPercent)}%` }} />
             </div>
           </div>
@@ -187,9 +187,9 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
         </Link>
       </section>
 
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-base font-black text-ink">最近の支出</h2>
+          <h2 className="font-hand text-xl text-ink">最近の支出</h2>
           {recentExpenses.length > 0 ? (
             <Link href="/spending?basis=accrual&tab=expenses" prefetch className="text-sm font-bold text-leaf">
               すべて見る（{spendingInsight.expenses.length}件）
@@ -200,9 +200,9 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
       </section>
 
       {widgets.categoryBudget ? (
-        <section className="rounded-[22px] bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-base font-black text-ink">カテゴリ予算</h2>
+            <h2 className="font-hand text-xl text-ink">カテゴリ予算</h2>
             <Link href="/reports" prefetch className="text-sm font-bold text-leaf">詳しく見る</Link>
           </div>
           <CategoryBudgetList items={budgetUsage} compact />
@@ -215,9 +215,9 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
         </section>
       ) : null}
 
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-base font-black text-ink">次の支払予定</h2>
+          <h2 className="font-hand text-xl text-ink">次の支払予定</h2>
           <Link href="/schedule" prefetch className="text-sm font-bold text-leaf">一覧</Link>
         </div>
         {upcomingPayments.length === 0 ? <p className="rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/60">直近の予定はありません</p> : null}
@@ -238,9 +238,9 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
       </section>
 
       {widgets.sharedWallet ? (
-        <section className="rounded-[22px] bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-base font-black text-ink">共通クレカ利用額</h2>
+            <h2 className="font-hand text-xl text-ink">共通クレカ利用額</h2>
             <Link href="/payments" prefetch className="text-sm font-bold text-leaf">詳細</Link>
           </div>
           <div className="rounded-2xl bg-emerald-50 p-3">
@@ -256,9 +256,9 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
       ) : null}
 
       {widgets.payerBreakdown ? (
-        <section className="rounded-[22px] bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-base font-black text-ink">支払内訳</h2>
+            <h2 className="font-hand text-xl text-ink">支払内訳</h2>
             <Link href="/schedule" prefetch className="text-sm font-bold text-leaf">詳しく見る</Link>
           </div>
           {payerBreakdown.length === 0 ? <p className="rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/60">今月の支出はまだありません</p> : null}
@@ -274,9 +274,9 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
       ) : null}
 
       {widgets.incomeSchedule ? (
-        <section className="rounded-[22px] bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-base font-black text-ink">収入予定</h2>
+            <h2 className="font-hand text-xl text-ink">収入予定</h2>
             <Link href="/incomes" prefetch className="text-sm font-bold text-leaf">管理</Link>
           </div>
           <div className="rounded-2xl bg-emerald-50 p-3">
@@ -293,9 +293,9 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
       ) : null}
 
       {widgets.burdenRatio && burdenRows.length > 0 ? (
-        <section className="rounded-[22px] bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-base font-black text-ink">負担割合</h2>
+            <h2 className="font-hand text-xl text-ink">負担割合</h2>
             <Link href="/settings" prefetch className="text-sm font-bold text-leaf">設定</Link>
           </div>
           <div className="grid gap-2">
@@ -305,7 +305,7 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
                   <span className="min-w-0 truncate text-ink">{row.name}</span>
                   <span className="shrink-0 text-ink">{Math.round(row.share * 100)}%</span>
                 </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-white">
+                <div className="mt-2 h-2 overflow-hidden rounded-full border border-rule bg-white">
                   <div className="h-full rounded-full bg-leaf" style={{ width: `${Math.min(100, Math.round(row.share * 100))}%` }} />
                 </div>
               </div>
@@ -315,8 +315,8 @@ export default async function Home({ searchParams }: { searchParams?: { error?: 
         </section>
       ) : null}
 
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
-        <h2 className="text-base font-black text-ink">もっと見る</h2>
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+        <h2 className="font-hand text-xl text-ink">もっと見る</h2>
         <div className="mt-3 grid gap-2">
           <Shortcut href="/schedule" label="支払予定を見る" />
           <Shortcut href="/payments" label="共通支払い方法を見る" />

@@ -69,7 +69,7 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
   return (
     <div className="grid gap-4">
       <section>
-        <h1 className="text-xl font-black text-ink">レポート</h1>
+        <h1 className="font-hand text-2xl text-ink">レポート</h1>
         <p className="mt-1 text-sm text-ink/60">家計の予算消化、月次比較、支払い方法別の内訳を確認します。</p>
       </section>
 
@@ -106,8 +106,8 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
 
       {tab === "カテゴリ別" ? (
         <>
-          <section className="rounded-[22px] bg-white p-4 shadow-sm">
-            <h2 className="text-base font-black text-ink">カテゴリ予算</h2>
+          <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+            <h2 className="font-hand text-xl text-ink">カテゴリ予算</h2>
             <div className="mt-3"><CategoryBudgetList items={categoryBudgetItems} /></div>
             <details className="mt-3 rounded-2xl bg-cream/55 p-3">
               <summary className="min-h-11 cursor-pointer list-none py-2 text-sm font-black text-leaf">カテゴリ予算を変更する</summary>
@@ -146,9 +146,9 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
           </section>
 
           {fixedCostByCategory.length > 0 ? (
-            <section className="rounded-[22px] bg-white p-4 shadow-sm">
+            <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-black text-ink">固定費（カテゴリ別）</h2>
+                <h2 className="font-hand text-xl text-ink">固定費（カテゴリ別）</h2>
                 <p className="text-sm font-bold text-ink/55">{yen(sumBy(fixedCostByCategory, (row) => row.amount))}</p>
               </div>
               <div className="mt-3 grid gap-2">
@@ -168,8 +168,8 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
           ) : null}
 
           {unbudgetedSuggestions.length > 0 ? (
-            <section className="rounded-[22px] border-2 border-dashed border-leaf/25 bg-emerald-50/40 p-4">
-              <h2 className="text-base font-black text-ink">予算未設定カテゴリの提案</h2>
+            <section className="rounded-lg border-2 border-dashed border-leaf/25 bg-emerald-50/40 p-4">
+              <h2 className="font-hand text-xl text-ink">予算未設定カテゴリの提案</h2>
               <p className="mt-1 text-xs font-bold text-ink/50">直近3か月の実績平均です。設定すると、この画面上部のカテゴリ予算にも反映されます。</p>
               <div className="mt-3 grid gap-2">
                 {unbudgetedSuggestions.map((category) => (
@@ -198,9 +198,9 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
       ) : null}
 
       {tab === "月別推移" ? (
-        <section className="rounded-[22px] bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-black text-ink">月別推移</h2>
+            <h2 className="font-hand text-xl text-ink">月別推移</h2>
             <div className="grid grid-cols-2 gap-1 rounded-2xl bg-cream/60 p-1">
               {trendModes.map((mode) => (
                 <button key={mode} type="button" onClick={() => setTrendMode(mode)} className={trendMode === mode ? "min-h-9 rounded-xl bg-leaf px-3 text-[11px] font-black text-white" : "min-h-9 rounded-xl px-3 text-[11px] font-bold text-ink/60"}>
@@ -257,16 +257,16 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
               ))}
             </div>
           </div>
-          <section className="rounded-[22px] bg-white p-4 shadow-sm">
-            <h2 className="text-base font-black text-ink">合計の比較</h2>
+          <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+            <h2 className="font-hand text-xl text-ink">合計の比較</h2>
             <div className="mt-3 grid gap-2">{comparison.rows.map((row) => <ComparisonRow key={row.label} label={row.label} higherIsBetter={higherIsBetterRows.has(row.label)} current={row.currentValue} compared={row.comparedValue} diff={row.diff} target={compareTargets.find((item) => item.value === target)?.label ?? ""} />)}</div>
           </section>
-          <section className="rounded-[22px] bg-white p-4 shadow-sm">
-            <h2 className="text-base font-black text-ink">カテゴリ別支出</h2>
+          <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+            <h2 className="font-hand text-xl text-ink">カテゴリ別支出</h2>
             {visibleCategoryRows.length === 0 ? <p className="mt-3 text-sm font-bold text-ink/60">まだカテゴリ別支出がありません</p> : null}
             <div className="mt-3 grid gap-2">{visibleCategoryRows.map((row) => <ComparisonRow key={row.category.id} label={`${row.category.icon} ${row.category.name}`} current={row.currentValue} compared={row.comparedValue} diff={row.diff} target={compareTargets.find((item) => item.value === target)?.label ?? ""} />)}</div>
           </section>
-          <section className="rounded-[22px] border-2 border-dashed border-leaf/25 bg-emerald-50/40 p-4">
+          <section className="rounded-lg border-2 border-dashed border-leaf/25 bg-emerald-50/40 p-4">
             <p className="text-xs font-black uppercase tracking-wide text-leaf">月末の操作</p>
             <p className="mt-2 text-2xl font-black text-ink">{period.monthLabel}</p>
             <p className="mt-1 text-sm text-ink/60">残額 {yen(comparison.current.remainingBudget)} / 着地 {yen(comparison.current.landingResult)}</p>
@@ -300,9 +300,9 @@ function ExpenseCalendar({ data, referenceDate }: { data: BudgetData; referenceD
 
   return (
     <section className="grid gap-4">
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-black text-ink">支出カレンダー</h2>
+          <h2 className="font-hand text-xl text-ink">支出カレンダー</h2>
           <p className="text-sm font-bold text-ink/55">月合計 <strong className="ml-1 text-base font-black text-ink">{yen(monthTotal)}</strong></p>
         </div>
         <div className="mt-3 grid grid-cols-7 gap-0.5 text-center text-[11px] font-black text-ink/45">{["日", "月", "火", "水", "木", "金", "土"].map((day) => <span key={day}>{day}</span>)}</div>
@@ -315,7 +315,7 @@ function ExpenseCalendar({ data, referenceDate }: { data: BudgetData; referenceD
           ) : <div key={`blank-${index}`} />)}
         </div>
       </section>
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between"><h3 className="text-base font-black text-ink">{selectedDate.replaceAll("-", "/")}</h3><p className="text-sm font-black text-leaf">合計 {yen(selectedCell?.total ?? 0)}</p></div>
         {selectedItems.length === 0 ? <p className="mt-3 rounded-2xl bg-cream/60 p-4 text-sm font-bold text-ink/60">この日の支出・固定費はありません</p> : null}
         {selectedExpenses.length > 0 ? (

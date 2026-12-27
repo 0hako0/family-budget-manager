@@ -13,12 +13,12 @@ export default async function SchedulePage() {
   return (
     <div className="grid gap-5">
       <section>
-        <h1 className="text-xl font-black text-ink">支払予定</h1>
+        <h1 className="font-hand text-2xl text-ink">支払予定</h1>
         <p className="mt-1 text-sm text-ink/60">給与、固定費、ローン、クレカ引落、貯金積立を日付順に確認します。</p>
       </section>
 
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
-        <h2 className="text-base font-black text-ink">今後の支払予定</h2>
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+        <h2 className="font-hand text-xl text-ink">今後の支払予定</h2>
         {upcomingPayments.length === 0 ? <p className="mt-3 rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/60">直近の予定はありません</p> : null}
         <div className="mt-3 grid gap-2">
           {upcomingPayments.map((item) => (
@@ -36,8 +36,8 @@ export default async function SchedulePage() {
         </div>
       </section>
 
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
-        <h2 className="text-base font-black text-ink">支払内訳</h2>
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
+        <h2 className="font-hand text-xl text-ink">支払内訳</h2>
         <div className="mt-3 grid gap-2">
           {payerBreakdown.map((row) => (
             <div key={row.id} className="flex items-center justify-between rounded-2xl bg-cream/60 px-3 py-3 text-sm">
@@ -48,9 +48,9 @@ export default async function SchedulePage() {
         </div>
       </section>
 
-      <section id="subscription-candidates" className="rounded-[22px] bg-white p-4 shadow-sm">
+      <section id="subscription-candidates" className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-black text-ink">サブスク候補</h2>
+          <h2 className="font-hand text-xl text-ink">サブスク候補</h2>
           <Link href="/fixed-costs" prefetch className="text-sm font-bold text-leaf">固定費へ</Link>
         </div>
         {subscriptionCandidates.length === 0 ? <p className="mt-3 rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/60">候補はまだありません</p> : null}

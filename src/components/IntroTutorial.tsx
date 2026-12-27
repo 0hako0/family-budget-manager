@@ -16,7 +16,7 @@ export function IntroTutorial() {
   if (!visible) return null;
 
   return (
-    <section className="rounded-[22px] border border-leaf/20 bg-emerald-50 p-4 shadow-sm">
+    <section className="rounded-lg border border-leaf/20 bg-emerald-50 p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-black text-leaf">はじめに</p>
