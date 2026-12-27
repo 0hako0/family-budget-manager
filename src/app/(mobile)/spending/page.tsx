@@ -60,7 +60,7 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
         <h1 className="mt-3 font-hand text-2xl tracking-normal text-ink">{monthWord}の支出詳細</h1>
       </div>
 
-      <nav className="flex items-center gap-2 rounded-[18px] bg-white p-2 shadow-sm" aria-label="表示する月">
+      <nav className="flex items-center gap-2 rounded-lg border border-rule bg-white p-2 shadow-sm" aria-label="表示する月">
         <Link
           href={spendingHref({ basis, tab: activeTab, q: rawQuery, month: shiftMonthKey(monthKey, -1) })}
           prefetch
@@ -123,7 +123,7 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
         </section>
       ) : (
         <>
-          <nav className="grid grid-cols-2 gap-1 rounded-[20px] bg-white p-1 shadow-sm" aria-label="集計基準">
+          <nav className="grid grid-cols-2 gap-1 rounded-lg border border-rule bg-white p-1 shadow-sm" aria-label="集計基準">
             <Link
               href={spendingHref({ basis: "accrual", tab: activeTab, q: rawQuery, month: monthParam })}
               prefetch
@@ -166,7 +166,7 @@ export default async function SpendingPage({ searchParams }: { searchParams?: { 
                 />
               </form>
 
-              <nav className="grid grid-cols-4 gap-1 rounded-[20px] bg-white p-1 shadow-sm" aria-label="支出詳細タブ">
+              <nav className="grid grid-cols-4 gap-1 rounded-lg border border-rule bg-white p-1 shadow-sm" aria-label="支出詳細タブ">
                 {tabs.map((tab) => (
                   <Link
                     key={tab.id}

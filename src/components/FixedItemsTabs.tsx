@@ -65,7 +65,7 @@ function PanelSummary({ items }: { items: Array<{ label: string; value: string; 
   return (
     <section className="grid gap-3 sm:grid-cols-3">
       {items.map((item) => (
-        <div key={item.label} className="rounded-[18px] bg-white p-4 shadow-sm">
+        <div key={item.label} className="rounded-lg border border-rule bg-white p-4 shadow-sm">
           <p className="text-xs font-bold text-ink/55">{item.label}</p>
           <p className={item.tone === "warn" ? "mt-1 text-xl font-black text-warn" : item.tone === "accent" ? "mt-1 text-xl font-black text-leaf" : "mt-1 text-xl font-black text-ink"}>{item.value}</p>
         </div>

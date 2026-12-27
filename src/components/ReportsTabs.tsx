@@ -73,7 +73,7 @@ export function ReportsTabs({ data, budgetSuggestions = {} }: { data: BudgetData
         <p className="mt-1 text-sm text-ink/60">家計の予算消化、月次比較、支払い方法別の内訳を確認します。</p>
       </section>
 
-      <section className="flex items-center gap-2 rounded-[18px] bg-white p-2 shadow-sm">
+      <section className="flex items-center gap-2 rounded-lg border border-rule bg-white p-2 shadow-sm">
         <button className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl bg-cream text-lg font-black text-ink transition active:scale-[0.98]" type="button" onClick={() => setMonthKey((value) => shiftMonthKey(value, -1))} aria-label="前月">‹</button>
         <div className="flex-1 text-center">
           <p className="text-base font-black text-ink">{period.monthLabel}</p>

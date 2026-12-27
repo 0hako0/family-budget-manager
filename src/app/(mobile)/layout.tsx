@@ -22,12 +22,12 @@ export default async function MobileLayout({ children }: { children: React.React
       <PullToRefresh />
       <header className="sticky top-0 z-40 -ml-[26px] -mr-4 bg-paper/95 py-2 pl-[26px] pr-4 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex min-h-10 items-center justify-between gap-3">
-          <Link href="/" prefetch className="min-w-0 font-hand text-xl tracking-normal text-ink transition active:scale-[0.98]">
+          <Link href="/" prefetch className="min-w-0 font-hand text-lg tracking-normal text-ink transition active:scale-[0.98]">
             <span className="block truncate">{group?.name ?? "KakeiCanvas"}</span>
           </Link>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <ManualRefreshButton />
-            <Link href="/expenses" prefetch className="min-h-10 rounded-md bg-leaf px-4 py-2 text-sm font-bold text-white transition active:scale-[0.98]">
+            <Link href="/expenses" prefetch className="min-h-10 rounded-md bg-leaf px-3.5 py-2 text-sm font-bold text-white transition active:scale-[0.98]">
               入力
             </Link>
             <LogoutButton />
