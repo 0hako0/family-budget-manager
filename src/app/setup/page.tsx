@@ -11,7 +11,7 @@ export default async function SetupPage({ searchParams }: { searchParams?: { err
   const canUseSetup = Boolean(user);
 
   return (
-    <main className="mx-auto grid min-h-screen w-full max-w-md content-center gap-5 bg-cream px-5 py-10">
+    <main className="mx-auto grid min-h-screen w-full max-w-md content-center gap-5 pl-[26px] pr-5 py-10">
       <section>
         <p className="text-sm font-black text-leaf">初回セットアップ</p>
         <h1 className="mt-2 font-hand text-3xl text-ink">共有する家計を選ぶ</h1>

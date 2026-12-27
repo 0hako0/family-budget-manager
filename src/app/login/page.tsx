@@ -4,7 +4,7 @@ import { FormSubmitButton } from "@/components/FormSubmitButton";
 
 export default async function LoginPage({ searchParams }: { searchParams?: { error?: string } }) {
   return (
-    <main className="mx-auto grid min-h-screen w-full max-w-md content-center gap-6 bg-cream px-5 py-10">
+    <main className="mx-auto grid min-h-screen w-full max-w-md content-center gap-6 pl-[26px] pr-5 py-10">
       <section>
         <p className="text-sm font-black text-leaf">KakeiCanvas</p>
         <h1 className="mt-2 font-hand text-3xl text-ink">ログイン</h1>
