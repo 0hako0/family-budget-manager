@@ -8,7 +8,7 @@ type FormCardProps = {
 export function FormCard({ title, children }: FormCardProps) {
   return (
     <section className="rounded-lg border border-emerald-900/10 bg-white p-4 shadow-soft sm:p-5">
-      <h2 className="text-lg font-bold tracking-normal text-ink">{title}</h2>
+      <h2 className="font-hand text-xl text-ink">{title}</h2>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">{children}</div>
     </section>
   );

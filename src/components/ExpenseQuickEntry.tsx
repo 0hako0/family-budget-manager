@@ -755,7 +755,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
 
   return (
     <div className="grid gap-5">
-      <nav className="grid grid-cols-2 gap-1 rounded-[18px] bg-white p-1 shadow-sm" aria-label="入力の種類">
+      <nav className="grid grid-cols-2 gap-1 rounded-lg border border-rule bg-white p-1 shadow-sm" aria-label="入力の種類">
         <span className="flex min-h-11 items-center justify-center rounded-2xl bg-leaf text-sm font-black text-white" aria-current="page">支出</span>
         <Link href="/incomes?new=1" prefetch className="flex min-h-11 items-center justify-center rounded-2xl text-sm font-black text-ink/60 transition active:scale-[0.98]">
           収入
@@ -785,7 +785,7 @@ export function ExpenseQuickEntry({ data, errorMessage }: { data: BudgetData; er
         onSubmit={(event) => {
           if (!validateForm()) event.preventDefault();
         }}
-        className="rounded-[18px] border border-leaf/15 bg-white p-5 shadow-soft"
+        className="rounded-lg border border-rule bg-white p-5 shadow-soft"
       >
         <input type="hidden" name="householdGroupId" value={data.householdGroupId ?? ""} />
         <input type="hidden" name="memberId" value={data.currentMemberId ?? ""} />

@@ -11,16 +11,16 @@ export default async function GoalsPage({ searchParams }: { searchParams?: { sav
   return (
     <div className="grid gap-5">
       <section>
-        <h1 className="text-xl font-black text-ink">貯金目標</h1>
+        <h1 className="font-hand text-2xl text-ink">貯金目標</h1>
         <p className="mt-1 text-sm text-ink/60">住宅購入、旅行、車費用などの進捗を確認します。</p>
       </section>
 
       {searchParams?.saved ? <p className="rounded-2xl bg-emerald-50 p-3 text-sm font-bold text-leaf">現在額を更新しました</p> : null}
       {searchParams?.error ? <p className="rounded-2xl bg-red-50 p-3 text-sm font-bold text-warn">{searchParams.error}</p> : null}
 
-      <section className="rounded-[22px] bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-rule bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-black text-ink">目標一覧</h2>
+          <h2 className="font-hand text-xl text-ink">目標一覧</h2>
           <Link href="/settings?open=goals#saving-goals" prefetch className="text-sm font-bold text-leaf">追加・編集</Link>
         </div>
         {goals.length === 0 ? <p className="mt-3 rounded-2xl bg-cream/60 p-3 text-sm font-bold text-ink/60">まだ貯金目標がありません。設定から追加できます。</p> : null}

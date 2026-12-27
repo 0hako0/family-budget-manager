@@ -10,10 +10,15 @@
   box-sizing: border-box;
 }
 
+/*
+ * ノートの紙: 36px ごとに うすい青の罫線、左に赤い余白線。
+ * 罫線は中身と一緒にスクロールする。
+ */
 body {
   margin: 0;
-  background: #fbf7ee;
-  color: #22312f;
+  background-color: #fafbfd;
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 35px, #dce6f2 35px, #dce6f2 36px);
+  color: #202634;
   -webkit-tap-highlight-color: transparent;
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -39,9 +44,32 @@ a {
   cursor: pointer;
 }
 
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  width: 1px;
+  background: #f2b8b8;
+  pointer-events: none;
+  z-index: -1;
+}
+
 @layer components {
   .mobile-input {
-    @apply min-h-12 w-full min-w-0 max-w-full rounded-2xl border border-emerald-900/10 bg-white px-4 py-3 text-base text-ink outline-none transition focus:border-leaf focus:ring-2 focus:ring-leaf/15;
+    @apply min-h-12 w-full min-w-0 max-w-full rounded-lg border border-rule bg-white px-4 py-3 text-base text-ink outline-none transition focus:border-leaf focus:ring-2 focus:ring-leaf/15;
+  }
+
+  /* 締めの金額に引く赤の二重線（帳簿で合計の下に引く線） */
+  .closing-line {
+    border-bottom: 5px double #c8323a;
+  }
+
+  /* 蛍光ペンで引いたような印 */
+  .marker {
+    background: linear-gradient(transparent 45%, #fff07a 45%);
+    padding: 0 2px;
   }
 }
 

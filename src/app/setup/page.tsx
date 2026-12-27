@@ -11,10 +11,10 @@ export default async function SetupPage({ searchParams }: { searchParams?: { err
   const canUseSetup = Boolean(user);
 
   return (
-    <main className="mx-auto grid min-h-screen w-full max-w-md content-center gap-5 bg-cream px-5 py-10">
+    <main className="mx-auto grid min-h-screen w-full max-w-md content-center gap-5 pl-[26px] pr-5 py-10">
       <section>
         <p className="text-sm font-black text-leaf">初回セットアップ</p>
-        <h1 className="mt-2 text-3xl font-black text-ink">共有する家計を選ぶ</h1>
+        <h1 className="mt-2 font-hand text-3xl text-ink">共有する家計を選ぶ</h1>
         <p className="mt-2 text-sm leading-6 text-ink/60">新しく作るか、パートナーから聞いた家計コードで参加します。</p>
       </section>
 
@@ -27,9 +27,9 @@ export default async function SetupPage({ searchParams }: { searchParams?: { err
         </div>
       ) : null}
 
-      <form action={setupHousehold} className="grid gap-3 rounded-[22px] bg-white p-5 shadow-soft">
+      <form action={setupHousehold} className="grid gap-3 rounded-lg border border-rule bg-white p-5 shadow-soft">
         <div>
-          <h2 className="text-lg font-black text-ink">1. 新しく家計グループを作る</h2>
+          <h2 className="font-hand text-xl text-ink">1. 新しく家計グループを作る</h2>
           <p className="mt-1 text-sm text-ink/60">作成後、設定画面にパートナー共有用の家計コードが表示されます。</p>
         </div>
         <input className="min-h-14 rounded-2xl border border-emerald-900/10 bg-cream/70 px-4 text-base outline-none focus:border-leaf" name="groupName" placeholder="家計グループ名" defaultValue="わが家の家計" required disabled={!canUseSetup} />
@@ -40,9 +40,9 @@ export default async function SetupPage({ searchParams }: { searchParams?: { err
         <FormSubmitButton idleLabel="家計を作成" pendingLabel="作成中..." disabled={!canUseSetup} className="min-h-14 rounded-2xl bg-leaf px-4 py-3 text-base font-black text-white transition active:scale-[0.98] disabled:bg-ink/20" />
       </form>
 
-      <form action={joinInvitation} className="grid gap-3 rounded-[22px] bg-white p-5 shadow-soft">
+      <form action={joinInvitation} className="grid gap-3 rounded-lg border border-rule bg-white p-5 shadow-soft">
         <div>
-          <h2 className="text-lg font-black text-ink">2. 家計コードで参加する</h2>
+          <h2 className="font-hand text-xl text-ink">2. 家計コードで参加する</h2>
           <p className="mt-1 text-sm text-ink/60">パートナーの設定画面に表示されているコードを入力します。</p>
         </div>
         <input className="min-h-14 rounded-2xl border border-emerald-900/10 bg-cream/70 px-4 text-base uppercase outline-none focus:border-leaf" name="code" placeholder="XXXX-XXXX" required disabled={!canUseSetup} />

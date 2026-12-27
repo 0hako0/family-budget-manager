@@ -45,13 +45,13 @@ export function MonthlyTrendChart({
     <div className="h-80 w-full">
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e8dcc8" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#DCE6F2" />
           <XAxis dataKey="month" tickLine={false} axisLine={false} />
           <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={(value) => `${Math.round(Number(value) / 10000)}万`} />
           <Tooltip formatter={yen} />
           <Legend />
-          <Line type="monotone" dataKey="income" name="収入" stroke="#2f8f6b" strokeWidth={3} dot={{ r: 3 }} />
-          <Line type="monotone" dataKey="spending" name="支出" stroke="#d94a45" strokeWidth={3} dot={{ r: 3 }} />
+          <Line type="monotone" dataKey="income" name="収入" stroke="#1F3A93" strokeWidth={3} dot={{ r: 3 }} />
+          <Line type="monotone" dataKey="spending" name="支出" stroke="#C8323A" strokeWidth={3} dot={{ r: 3 }} />
           <Line type="monotone" dataKey="remaining" name="残額" stroke="#2d7dd2" strokeWidth={3} dot={{ r: 3 }} />
           <Line type="monotone" dataKey="saving" name="貯金・投資" stroke="#7e6bd8" strokeWidth={2} dot={{ r: 2 }} />
           <Line type="monotone" dataKey="fixedCost" name="固定費" stroke="#f0b85a" strokeWidth={2} dot={{ r: 2 }} />
@@ -73,7 +73,7 @@ export function CategoryTrendChart({
     <div className="h-80 w-full">
       <ResponsiveContainer>
         <BarChart data={rows} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e8dcc8" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#DCE6F2" />
           <XAxis dataKey="month" tickLine={false} axisLine={false} />
           <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={(value) => `${Math.round(Number(value) / 10000)}万`} />
           <Tooltip formatter={yen} />
